@@ -52,7 +52,8 @@ struct SettingsView: View {
                         Button("Disconnect", role: .destructive) { router.disconnect(); dismiss() }
                     }
                 }.disabled(router.sending)
-                Section { LabeledContent("In.Kumo", value: "v26.12.20.08").font(.caption) }
+                AccessSection()
+                Section { LabeledContent("In.Kumo", value: "v26.12.20.09").font(.caption) }
             }
             .font(.footnote)
             .listSectionSpacing(.compact)

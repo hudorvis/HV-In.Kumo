@@ -1,0 +1,178 @@
+import StoreKit
+import SwiftUI
+
+@MainActor
+final class PurchaseStore: ObservableObject {
+    @Published private(set) var status: AccessStatus = .checking
+    @Published private(set) var trialProduct: Product?
+    @Published private(set) var fullProduct: Product?
+    @Published private(set) var busy = false
+    @Published private(set) var loadingPrices = false
+    @Published private(set) var message: String?
+    private let ids: StoreIDs?
+    private var refreshID = 0
+    private var priceID = 0
+    private var clock: TrialClock
+    private var evidence = AccessEvidence()
+
+    init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
+        ids = StoreIDs(info: bundle.infoDictionary ?? [:])
+        clock = TrialClock(defaults: defaults)
+    }
+
+    var options: PurchaseOptions {
+        PurchaseOptions(status: status, trialPrice: trialProduct?.price, fullPrice: fullProduct?.price)
+    }
+
+    private func evaluate() {
+        var now = Date()
+        if let start = evidence.trialStart, !evidence.full {
+            now = clock.observe(start: start, signed: evidence.lastSigned, now: now)
+        }
+        let next = evidence.resolve(now: now)
+        if next != status {
+            status = next
+            message = nil
+        }
+    }
+
+    func checkDeadline() {
+        if status.trialEnd != nil { evaluate() }
+    }
+
+    func monitorExpiry() async {
+        while !Task.isCancelled, let end = status.trialEnd {
+            checkDeadline()
+            if status.trialEnd == nil { return }
+            do { try await Task.sleep(for: .seconds(max(0.1, min(10, end.timeIntervalSinceNow)))) }
+            catch { return }
+        }
+    }
+
+    func refresh() async {
+        guard let ids else { status = .unverified; message = "Missing App Store product identifiers."; return }
+        refreshID += 1
+        let request = refreshID
+        var next = AccessEvidence()
+        for await result in StoreKit.Transaction.currentEntitlements {
+            let tx: StoreKit.Transaction
+            let verified: Bool
+            switch result {
+            case .verified(let value): tx = value; verified = true
+            case .unverified(let value, _): tx = value; verified = false
+            }
+            next.record(ids: ids, product: tx.productID, originalDate: tx.originalPurchaseDate,
+                        signedDate: tx.signedDate, verified: verified,
+                        nonConsumable: tx.productType == .nonConsumable, revoked: tx.revocationDate != nil)
+        }
+        guard request == refreshID, !Task.isCancelled else { return }
+        evidence = next
+        evaluate()
+    }
+
+    func loadProducts() async {
+        guard let ids else { return }
+        priceID += 1
+        let request = priceID
+        loadingPrices = true
+        defer { if priceID == request { loadingPrices = false } }
+        do {
+            let products = try await Product.products(for: [ids.trial, ids.full])
+            guard request == priceID, !Task.isCancelled else { return }
+            trialProduct = products.first { $0.id == ids.trial && $0.type == .nonConsumable && $0.price == 0 }
+            fullProduct = products.first { $0.id == ids.full && $0.type == .nonConsumable && $0.price > 0 }
+        } catch {
+            guard request == priceID else { return }
+            trialProduct = nil
+            fullProduct = nil
+            if !Task.isCancelled { message = "Unable to load prices. Connect to the App Store and retry." }
+        }
+    }
+
+    func observe() async {
+        for await result in StoreKit.Transaction.updates {
+            guard !Task.isCancelled else { return }
+            await process(result)
+        }
+    }
+
+    func start() async {
+        await refresh()
+        for await result in StoreKit.Transaction.unfinished {
+            guard !Task.isCancelled else { return }
+            await process(result)
+        }
+    }
+
+    private func process(_ result: VerificationResult<StoreKit.Transaction>, expected: String? = nil) async {
+        guard case .verified(let tx) = result else {
+            if expected != nil { message = "Apple could not verify the purchase. Try Restore Purchases." }
+            return
+        }
+        guard ids?.contains(tx.productID) == true, tx.productType == .nonConsumable,
+              expected == nil || expected == tx.productID else {
+            if expected != nil { message = "The App Store returned an unexpected product." }
+            return
+        }
+        await refresh()
+        // Keep an undelivered transaction unfinished so StoreKit can redeliver it.
+        let delivered = tx.revocationDate != nil || status == .unlocked ||
+            (tx.productID == ids?.trial && (status.trialEnd != nil || status == .expired))
+        guard delivered else {
+            message = "Purchase received. Restore Purchases to verify access."
+            return
+        }
+        await tx.finish()
+    }
+
+    func purchase(trial: Bool) async {
+        guard !busy, !loadingPrices, let ids else { return }
+        checkDeadline()
+        guard trial ? options.canStart : options.canPurchase,
+              let product = trial ? trialProduct : fullProduct,
+              product.id == (trial ? ids.trial : ids.full), AppStore.canMakePayments else {
+            message = "Purchases are unavailable. Check your App Store account and purchase restrictions."
+            return
+        }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            switch try await product.purchase() {
+            case .success(let result): await process(result, expected: product.id)
+            case .pending: message = "Waiting for App Store approval. Access updates automatically when approved."
+            case .userCancelled: break
+            @unknown default: message = "Purchase not confirmed. Try Restore Purchases."
+            }
+        } catch {
+            message = "The App Store could not complete the purchase. Please try again."
+        }
+    }
+
+    func restore() async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            try await AppStore.sync()
+            await refresh()
+            switch status {
+            case .unlocked: message = "Full access restored."
+            case .trial: message = "Trial restored with its original end date."
+            case .expired: message = "Your trial has ended. No full purchase was found."
+            case .ready: message = "No purchase or trial was found for this Apple Account."
+            default: message = "Apple could not verify access. Please retry."
+            }
+        } catch {
+            message = "Restore failed. Check your connection and Apple Account."
+        }
+    }
+
+    func retry() async {
+        guard !busy, !loadingPrices else { return }
+        message = nil
+        await refresh()
+        if status != .unlocked { await loadProducts() }
+    }
+}

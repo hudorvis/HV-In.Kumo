@@ -19,15 +19,15 @@ workflows:
       - name: Confirm In.Kumo source revision
         script: |
           set -e
-          echo "Expected revision: In.Kumo v26.12.20.08"
+          echo "Expected revision: In.Kumo v26.12.20.09"
           test -f "$CM_BUILD_DIR/InKumo/ContentView.swift"
           test -f "$CM_BUILD_DIR/InKumo/PrivacyInfo.xcprivacy"
           test -d "$CM_BUILD_DIR/InKumo.xcodeproj"
           grep -q "au.h-v.in.kumo" "$CM_BUILD_DIR/InKumo.xcodeproj/project.pbxproj"
-          grep -Fq 'v26.12.20.08' "$CM_BUILD_DIR/InKumo/SettingsView.swift"
+          grep -Fq 'v26.12.20.09' "$CM_BUILD_DIR/InKumo/SettingsView.swift"
           xcodebuild -version
           echo "In.Kumo source revision confirmed."
-      - name: Test KUMO routing
+      - name: Test StoreKit access rules and KUMO routing
         script: bash Tests/check.sh
       - name: Apply Apple signing files
         script: xcode-project use-profiles
@@ -61,6 +61,9 @@ workflows:
           test -f "$APP_PATH/$EXECUTABLE"
           echo "Bundle identifier: $BUNDLE_ID"
           echo "Bundle executable: $EXECUTABLE"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :InKumoTrialProductID' "$APP_PATH/Info.plist")" = "In.Kumo.Trial"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :InKumoFullProductID' "$APP_PATH/Info.plist")" = "In.Kumo.Full"
+          test -z "$(find "$APP_PATH" -name '*.storekit' -print -quit)"
           echo "IPA preflight validation passed."
     artifacts:
       - build/ios/ipa/*.ipa

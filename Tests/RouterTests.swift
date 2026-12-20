@@ -127,9 +127,13 @@ struct Checks {
         precondition(store.editingChannel == nil && !store.salvoBusy && store.salvos.isEmpty)
         store.disconnect()
         precondition(store.matrix == Matrix.numbered())
+        store.endSession()
+        store.connect(to: RouterProfile("studio.local"))
+        precondition(store.mode == .offline && store.current == nil)
     }
 
     static func main() async throws {
+        try AccessChecks.run()
         await checkDisconnected()
         for value in ["", "255.0.0.300", "router.local/path", "user@host.local", "1.2.3.4?set"] {
             precondition((try? Endpoint(value)) == nil)

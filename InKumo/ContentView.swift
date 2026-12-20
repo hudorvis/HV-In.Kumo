@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var router = RouterStore()
+    @ObservedObject var router: RouterStore
     @Environment(\.scenePhase) private var phase
     @AppStorage("colourRows") private var tinted = false
     @AppStorage("awake") private var awake = true

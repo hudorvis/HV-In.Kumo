@@ -23,8 +23,9 @@ final class RouterStore: ObservableObject {
     private var client: KumoClient?
     private var task: Task<Void, Never>?
     private var generation = 0
+    private var sessionEnded = false
 
-    var enabled: Bool { mode == .live && !sending }
+    var enabled: Bool { !sessionEnded && mode == .live && !sending }
     var proposed: Patch? { enabled ? selection.proposed(on: matrix) : nil }
     var hasSelection: Bool { selection.source != nil || selection.destination != nil }
     var status: String {
@@ -64,6 +65,13 @@ final class RouterStore: ObservableObject {
         return generation
     }
 
+    // Closing access must stop polling without interrupting readback of
+    // a single command the operator already confirmed.
+    func endSession() {
+        sessionEnded = true
+        if !sending { disconnect() }
+    }
+
     func disconnect() {
         stop()
         client = nil
@@ -87,7 +95,7 @@ final class RouterStore: ObservableObject {
     }
 
     func connect(to profile: RouterProfile, password: String) {
-        guard !sending else { return }
+        guard !sending, !sessionEnded else { return }
         let address = profile.address
         do {
             let device = try KumoClient(address: address)
@@ -135,6 +143,7 @@ final class RouterStore: ObservableObject {
     // One output at a time, with at most two overlapping reads. A new Take
     // cancels the monitor so delayed poll results cannot overwrite readback.
     private func monitor(_ device: KumoClient, id: Int) {
+        if sessionEnded { disconnect(); return }
         task = Task {
             do {
                 while id == generation {

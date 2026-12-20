@@ -1,6 +1,25 @@
-# In.Kumo v26.12.20.08
+# In.Kumo v26.12.20.09
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
+
+## Trial and purchase
+
+In.Kumo is intended for free download. Set up both products on the In.Kumo app record as non-consumables. Match the product IDs exactly, including case. The reference names are internal App Store Connect labels.
+
+| Product ID | Reference name | Display name | Price |
+| --- | --- | --- | --- |
+| `In.Kumo.Trial` | `au.h-v.in.kumo.trial` | 14-day Trial | Free |
+| `In.Kumo.Full` | `au.h-v.in.kumo.full` | In.Kumo Full Access | One-off paid price |
+
+The user starts a trial by confirming the free purchase with Apple. All features are available for 336 hours from the verified original purchase date. Restoring that transaction retains the original deadline. Buying the full version immediately or in **Kumo Routers** during the trial unlocks all features without a subscription. The app does not charge at expiry. Only the user can initiate the paid purchase. After expiry, purchase and restore remain available. Access checks use verified StoreKit transactions on launch, foreground and transaction updates. A local clock observation helps guard against clock rollback but never grants access by itself. In.Kumo has no entitlement server.
+
+To show the one-off price before trial activation, the free trial requires both products and a valid paid price. Missing prices can be retried. Existing verified access is evaluated independently of the product price request. Apple account access may need internet, particularly on a new installation or after switching accounts. Check access before joining an isolated control network. Use **Restore Purchases** with the purchasing Apple Account if needed.
+
+### Testing purchases
+
+- Run `bash Tests/check.sh` on macOS for the router and access policy tests, including the exact trial boundary.
+- Run `bash Tests/storekit.sh` with an iPhone simulator installed for the StoreKit purchase, relaunch, upgrade, restore and refund tests. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
+- In TestFlight, check a fresh account, trial start, relaunch, paid upgrade, purchase cancellation, and restoration with the same Apple Account. Verify access on the control LAN. Test the destination locks and channel labels off air before operational use. Avoid letting a trial end during a live show.
 
 ## Channel settings and locks
 
@@ -74,14 +93,12 @@ Run `bash Tests/check.sh` on a Mac with Xcode selected to test the Swift client 
 
 The GitHub Actions workflow runs the Swift tests and builds for the iOS simulator. Codemagic uses the **In.Kumo** workflow, the **In.Sync** Apple integration and an App Store distribution profile for the new identifier. It produces a signed IPA when provisioned. The workflow uploads the IPA to App Store Connect for internal TestFlight testing. It does not submit a build for external beta review or public release. No third-party packages are required.
 
-The trial product ID is `In.Kumo.Trial`, stored under `InKumoTrialProductID` in `InKumo/Info.plist`. StoreKit purchases and trial enforcement are not implemented in this revision.
-
 ### First TestFlight build
 
 1. Register the explicit iOS App ID `au.h-v.in.kumo` in Apple Developer. Create the corresponding iOS record in App Store Connect using In.Kumo, version 1.0 and a unique SKU such as `HV-IN-KUMO-001`.
 2. Create an App Store Connect provisioning profile for this App ID with the current Apple Distribution certificate that matches the signing identity in the Codemagic team. Upload the profile in the team's code signing identities or fetch it from Apple. Check for a matching certificate.
 3. Add this GitHub repository to that team in Codemagic. The Apple integration must be named `In.Sync` and have access to In.Kumo. Start the **In.Kumo** workflow on `main`. It uses the latest stable Xcode image and assigns the source build number plus the Codemagic workflow build number.
 4. Once Apple processes the upload, resolve any export compliance prompt. In TestFlight create an internal group, invite yourself and add the build. Enable automatic distribution for subsequent builds if desired. The two submission flags in the workflow deliberately leave review and distribution to App Store Connect.
-5. Accept the invitation in TestFlight. Allow Local Network access and use the off-air checks above.
+5. Accept the invitation in TestFlight. Test the purchases above, then allow Local Network access and use the off-air checks.
 
 The automated tests cannot verify a physical KUMO or local network access on iOS.

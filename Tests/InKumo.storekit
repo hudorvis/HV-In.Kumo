@@ -1,0 +1,57 @@
+{
+  "identifier": "112C2CAB-9B86-4938-9849-765C14BF2339",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.00",
+      "familyShareable": false,
+      "internalID": "7315800001",
+      "localizations": [
+        {
+          "description": "Use all In.Kumo features free for 14 days.",
+          "displayName": "14-day Trial",
+          "locale": "en_AU"
+        },
+        {
+          "description": "Use all In.Kumo features free for 14 days.",
+          "displayName": "14-day Trial",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "In.Kumo.Trial",
+      "referenceName": "au.h-v.in.kumo.trial",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "7315800002",
+      "localizations": [
+        {
+          "description": "Unlock In.Kumo with one purchase.",
+          "displayName": "In.Kumo Full Access",
+          "locale": "en_AU"
+        },
+        {
+          "description": "Unlock In.Kumo with one purchase.",
+          "displayName": "In.Kumo Full Access",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "In.Kumo.Full",
+      "referenceName": "au.h-v.in.kumo.full",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_AU",
+    "_storefront": "AUS",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

@@ -7,3 +7,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash Tests/check.sh
       - run: xcodebuild -project InKumo.xcodeproj -scheme InKumo -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Test purchases in a local StoreKit session
+        run: bash Tests/storekit.sh

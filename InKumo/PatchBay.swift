@@ -46,22 +46,19 @@ struct PatchBay: View {
     }
 
     private func ports(_ input: Bool, _ pitch: CGFloat, _ wide: Bool) -> some View {
-        let names = input ? matrix.inputs : matrix.outputs
+        let channels = input ? matrix.inputs.indices : matrix.outputs.indices
         let highlighted = selection.highlightedSource(on: matrix)
         return VStack(spacing: 0) {
-            ForEach(names.indices, id: \.self) { index in
+            ForEach(channels, id: \.self) { index in
                 let id = index + 1
                 let state = input ? OutputState(source: id, locked: false) : matrix.routes[index]
-                let destinations = input ? matrix.destinations(for: id) : []
-                let current = input ? destinations.count : state.source
-                let all = destinations.isEmpty ? "Unrouted" : destinations.joined(separator: " · ")
-                let subtitle = router.mode == .live ? (input ? all : matrix.input(current)) : ""
+                let connected = input ? matrix.count(id) > 0 : state.source != 0
                 let picked = (input ? highlighted : selection.destination) == id
                 let linked = !input && selection.destination == nil && selection.source == state.source
                 let channel = ChannelID(input: input, number: id)
-                PortRow(input: input, number: id, title: names[index],
-                        detail: subtitle, first: destinations.first, extra: max(0, destinations.count - 1),
-                        colour: InTheme.wire(state.source), connected: current != 0,
+                let label = matrix.tileLabel(for: channel)
+                PortRow(input: input, number: id, title: label.name, detail: label.description,
+                        colour: InTheme.wire(state.source), connected: connected,
                         picked: picked, linked: linked, locked: state.locked,
                         tinted: tinted, wide: wide, height: pitch)
                     .gesture(LongPressGesture(minimumDuration: 2, maximumDistance: 10)
@@ -78,8 +75,9 @@ struct PatchBay: View {
                     .accessibilityAction { router.pick(id, input: input) }
                     .accessibilityAction(named: "Edit channel") { router.editChannel(channel) }
                     .disabled(!router.enabled)
-                    .accessibilityLabel("\(input ? "Source" : "Destination") \(id), \(names[index])")
-                    .accessibilityValue(subtitle + (state.locked ? ", locked" : ""))
+                    .accessibilityLabel(label.name == channel.title ? channel.title : "\(channel.title), \(label.name)")
+                    .accessibilityValue([label.description, state.locked ? "locked" : ""]
+                        .filter { !$0.isEmpty }.joined(separator: ", "))
                     .accessibilityAddTraits(picked ? .isSelected : [])
             }
         }
@@ -122,8 +120,6 @@ private struct PortRow: View {
     var number: Int
     var title: String
     var detail: String
-    var first: String?
-    var extra: Int
     var colour: Color
     var connected, picked, linked, locked, tinted, wide: Bool
     var height: CGFloat
@@ -141,7 +137,7 @@ private struct PortRow: View {
                     HStack(spacing: 8) {
                         name.fixedSize()
                         Spacer(minLength: 3)
-                        feed.fixedSize()
+                        descriptionText.fixedSize()
                     }
                     stacked
                 }
@@ -173,17 +169,7 @@ private struct PortRow: View {
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 1) {
             name
-            ViewThatFits(in: .horizontal) {
-                feed.fixedSize()
-                HStack(spacing: 3) {
-                    Text(first ?? detail).lineLimit(1)
-                    if extra > 0 {
-                        Text("+\(extra)").bold().fixedSize()
-                    }
-                }
-                .font(.system(size: wide ? 12 : 10, design: .rounded))
-                .foregroundStyle(connected ? colour : .gray)
-            }
+            descriptionText
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -191,8 +177,8 @@ private struct PortRow: View {
         Text(title).font(.system(size: wide ? 16 : 13, weight: .medium, design: .rounded))
             .foregroundStyle(.white).minimumScaleFactor(0.8)
     }
-    private var feed: some View {
-        Text(detail).font(.system(size: wide ? 13 : 10, design: .rounded))
-            .foregroundStyle(connected ? colour : .gray).minimumScaleFactor(0.8)
+    private var descriptionText: some View {
+        Text(detail).font(.system(size: wide ? 13 : 11, design: .rounded))
+            .foregroundStyle(connected ? colour : .white.opacity(0.72)).minimumScaleFactor(0.8)
     }
 }

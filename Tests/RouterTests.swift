@@ -158,6 +158,7 @@ struct Checks {
         panel.routes[3].source = 4
         precondition(panel.destinations(for: 4) == ["Destination 2", "Destination 4"])
         precondition(panel.destinations(for: 10).isEmpty)
+        checkTileLabels()
         let endpoint = try Endpoint("192.168.1.42")
         let url = endpoint.config("XPT_Destination2_Status", value: 4)
         precondition(url.absoluteString == "http://192.168.1.42/config?action=set&configid=0&paramid=eParamID_XPT_Destination2_Status&value=4")
@@ -252,17 +253,47 @@ struct Checks {
         print("Passed disconnected startup, routing, highlight, salvo, label, lock, stale state and verification checks")
     }
 
+    static func checkTileLabels() {
+        var panel = Matrix.numbered()
+        let src = ChannelID(input: true, number: 3)
+        let dst = ChannelID(input: false, number: 3)
+        let camera = ChannelLabel(name: "CAM 3", description: "Stage right")
+        let screen = ChannelLabel(name: "IMAG", description: "West wall")
+        panel.update(src, with: camera)
+        panel.update(dst, with: screen)
+        // Equal port numbers, fan-out and a reroute must not mix labels.
+        for source in [0, 3, 5, 3] {
+            panel.routes[2].source = source
+            panel.routes[8].source = source
+            precondition(panel.tileLabel(for: src) == camera)
+            precondition(panel.tileLabel(for: dst) == screen)
+        }
+        let blankName = ChannelLabel(name: "", description: "Wide")
+        panel.update(src, with: blankName)
+        precondition(panel.tileLabel(for: src) == ChannelLabel(name: "Source 3", description: "Wide"))
+        precondition(panel.label(for: src) == blankName)
+        let blankDescription = ChannelLabel(name: "Wall", description: "")
+        panel.update(dst, with: blankDescription)
+        precondition(panel.tileLabel(for: dst) == blankDescription)
+        precondition(panel.tileLabel(for: src).description == "Wide")
+    }
+
     static func checkChannels(_ router: KumoClient, _ matrix: Matrix) async throws {
         let src = ChannelID(input: true, number: 4)
         let dst = ChannelID(input: false, number: 2)
         let old = try await router.channelSettings(src)
         precondition(old.output == nil && old.label == ChannelLabel(name: "Fly", description: "Cam"))
         precondition(matrix.label(for: src) == old.label)
+        precondition(matrix.tileLabel(for: src) == old.label)
         var name = ChannelLabel(name: "A + B & C", description: "50% #1")
         let url = try Endpoint("studio.local").labelURL(src, line: 1, value: name.name)
         precondition(url.absoluteString.hasSuffix("value=A%20%2B%20B%20%26%20C"))
         let updated = try await router.updateChannel(src, original: old, text: name, locked: false)
         precondition(updated.label == name && FakeKumo.edits.count == 2)
+        precondition(FakeKumo.edits == ["eParamID_XPT_Source4_Line_1", "eParamID_XPT_Source4_Line_2"])
+        let sourceReload = try await router.snapshot()
+        precondition(sourceReload.tileLabel(for: src) == name)
+        precondition(sourceReload.tileLabel(for: dst) == ChannelLabel(name: "Destination 2", description: ""))
         do {
             _ = try await router.updateChannel(src, original: old, text: name, locked: false)
             fatalError("Overwrote someone else's edit")
@@ -304,6 +335,10 @@ struct Checks {
         FakeKumo.ignoreWrite = false
         let unlocked = try await router.updateChannel(dst, original: protectedFeed, text: label, locked: false)
         precondition(unlocked.output == OutputState(source: 4, locked: false))
+        let reloaded = try await router.snapshot()
+        precondition(reloaded.routes[1].source == 4)
+        precondition(reloaded.tileLabel(for: dst) == label)
+        precondition(reloaded.tileLabel(for: src) == name)
         precondition(FakeKumo.edits.count == 9 && FakeKumo.writes == 2 && FakeKumo.recalls == 1)
     }
 }

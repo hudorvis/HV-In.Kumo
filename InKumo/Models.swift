@@ -144,6 +144,15 @@ extension Matrix {
         channelLabels[channel] ?? ChannelLabel(name: (channel.input ? inputs : outputs)[channel.number - 1], description: "")
     }
 
+    // Only the channel's own two label lines supply its tile. A numbered
+    // fallback is for display only and must never populate a blank editor.
+    func tileLabel(for channel: ChannelID) -> ChannelLabel {
+        let raw = label(for: channel)
+        let name = raw.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ChannelLabel(name: name.isEmpty ? channel.title : name,
+                            description: raw.description.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     mutating func update(_ channel: ChannelID, with label: ChannelLabel) {
         channelLabels[channel] = label
         if channel.input { inputs[channel.number - 1] = label.display(channel) }

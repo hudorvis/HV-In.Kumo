@@ -1,10 +1,10 @@
-# In.Kumo v26.12.20.06
+# In.Kumo v26.12.20.07
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 
 ## Channel settings and locks
 
-Press and hold any source or destination for 2 seconds to edit its **Name** (KUMO line 1) and **Description** (line 2). The patch panel displays the combined label and keeps the routing information underneath. **Save** writes only changed fields. **Cancel** discards edits. Opening the editor cancels any pending Take.
+Press and hold any source or destination for 2 seconds to edit its **Name** (KUMO line 1) and **Description** (line 2). Each tile displays only its own Name and Description. The description sits beside the name when space allows, or below it on narrower tiles. If the name is blank, the tile uses its channel number and type. If the description is blank, it stays empty. Display defaults are never written back. **Save** writes only changed fields. **Cancel** discards edits. Opening the editor cancels any pending Take.
 
 Destinations also have a **Lock** switch. Turning it off requires confirmation when you save. A locked output cannot be changed by Take or by any salvo that would reroute it. Source labels have no hardware lock. Edits use independent requests. In.Kumo compares the labels before saving and reads back each change. It checks the feed and lock again before writing a lock change. If a step fails, earlier changes may already be on the router. Reload the channel before trying again.
 
@@ -18,7 +18,7 @@ In.Kumo starts disconnected with 16 numbered sources and 16 numbered destination
 
 Select a source and destination in either order. With a destination selected, the only highlighted source is its live feed. Check the pending change beside Take. Selecting a new source after the destination also draws a dashed preview. Moving to a different destination cancels the previous proposal. Tap **Take** to switch the live output. Tap **×** to cancel a pending change.
 
-Solid cables show the currently reported routes. Each source shows the destination names it feeds. On a small screen, “Program +2” means Program and two more outputs. Select the source and tap the list button beside Take to see every output number and name. Each destination shows its current source. An empty circle identifies an unused source. When you select a source, its cables stand out. Scroll both lists together to keep the lines aligned. A selection stays active while you scroll.
+Solid cables show the currently reported routes. Select a source and tap the list button beside Take to see every destination it feeds. Selecting a destination highlights its live source. An empty circle identifies an unused source. When you select a source, its cables stand out. Scroll both lists together to keep the lines aligned. A selection stays active while you scroll.
 
 Tap either the status at the left or the router name at the right to open **Kumo Routers**. The upper-right arrows expand the view. The connection row remains accessible in full screen.
 
@@ -52,7 +52,7 @@ The client uses the [AJA KUMO REST Automation examples](https://www.aja.com/supp
 
 1. Use a KUMO configured for single-link routing on a trusted control LAN. Connect the iPhone or iPad to that LAN over Wi-Fi or Ethernet.
 2. Tap **Connect to Kumo** or the router name, allow Local Network access and select a nearby router. Alternatively choose **Add Manual**, enter the address without a URL prefix and supply the password if required. Tap **Connect**.
-3. Wait for **Connected**. Compare the labels, port count, routes and locks against the AJA web panel before using Take. The app reads both label lines. Choose **Reload labels and routes** after changing labels.
+3. Wait for **Connected**. Compare the labels, port count, routes and locks against the AJA web panel before using Take. The app reads both label lines. Changes saved in In.Kumo appear after readback. Choose **Reload labels and routes** after changing labels from another panel.
 4. Use an unlocked, unused test destination with a monitor attached. Note its current source. Select a test feed and the destination. Check the proposed route and tap **Take**. Confirm the signal on the monitor and compare the app with the web panel.
 5. Restore the original route. Verify external changes and destination locks using the web panel. Test loss of connectivity and foreground resync before relying on the panel during a show.
 

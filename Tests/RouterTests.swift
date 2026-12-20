@@ -4,6 +4,9 @@ import Foundation
 final class FakeKumo: URLProtocol {
     private static let mutex = NSLock()
     static var second = 1
+    static var labels = ["eParamID_XPT_Source4_Line_1":"Fly", "eParamID_XPT_Source4_Line_2":"Cam"]
+    static var locked = Set([1])
+    static var edits = [String]()
     static var writes = 0
     static var ignoreWrite = false
     static var slots = (1...8).map { Salvo.blank($0) }
@@ -44,6 +47,26 @@ final class FakeKumo: URLProtocol {
         precondition(url.path == "/config" && item("configid") == "0")
         Self.mutex.lock()
         defer { Self.mutex.unlock() }
+        if param.contains("_Line_") {
+            if item("action") == "set" {
+                Self.edits.append(param)
+                if !Self.ignoreWrite { Self.labels[param] = item("value") }
+            }
+            respond(url, Self.labels[param] ?? "")
+            return
+        }
+        if param.hasSuffix("_Locked") {
+            let n = Int(param.dropFirst("eParamID_XPT_Destination".count).dropLast("_Locked".count))!
+            if item("action") == "set" {
+                Self.edits.append(param)
+                if !Self.ignoreWrite {
+                    if item("value") == "1" { Self.locked.insert(n) }
+                    else { precondition(item("value") == "0"); Self.locked.remove(n) }
+                }
+            }
+            respond(url, Self.locked.contains(n) ? 1 : 0)
+            return
+        }
         if param == "eParamID_TakeSalvo" {
             precondition(item("action") == "set" && item("value") == "8")
             Self.recalls += 1
@@ -71,9 +94,6 @@ final class FakeKumo: URLProtocol {
         case "eParamID_KumoProductID": value = 2
         case "eParamID_NumberOfSources": value = "16"
         case "eParamID_NumberOfDestinations": value = 4
-        case "eParamID_XPT_Source4_Line_1": value = "Fly"
-        case "eParamID_XPT_Source4_Line_2": value = "Cam"
-        case "eParamID_XPT_Destination1_Locked": value = "1"
         case "eParamID_XPT_Destination2_Status": value = Self.second
         default:
             if param.hasSuffix("_Locked") { value = 0 }
@@ -129,10 +149,25 @@ struct Checks {
         precondition(matrix.outputs.count == 4 && matrix.inputs.count == 16 && matrix.input(4) == "Fly Cam")
         precondition(matrix.routes[0].locked && matrix.count(1) == 4)
         var selection = Selection()
-        selection.source = 4
+        selection.selectSource(4)
+        precondition(selection.highlightedSource(on: matrix) == 4)
         selection.selectDestination(1, on: matrix)
         precondition(selection.proposed(on: matrix) == nil)
+        precondition(selection.highlightedSource(on: matrix) == 1)
         selection.selectDestination(2, on: matrix)
+        precondition(selection.source == nil && selection.proposed(on: matrix) == nil)
+        selection.selectSource(4)
+        precondition(selection.highlightedSource(on: matrix) == 1 && selection.sourcePickedLast)
+        var pending = Selection()
+        pending.selectSource(4)
+        pending.selectDestination(2, on: matrix)
+        precondition(pending.highlightedSource(on: matrix) == 1 && !pending.sourcePickedLast)
+        precondition(pending.proposed(on: matrix)?.source == 4)
+        precondition(!pending.highlightsCable(source: 4, destination: 3))
+        precondition(pending.highlightsCable(source: 1, destination: 2))
+        var blank = matrix
+        blank.routes[1].source = 0
+        precondition(pending.highlightedSource(on: blank) == nil)
         let patch = selection.proposed(on: matrix)!
         do {
             _ = try await router.take(Patch(source: 4, destination: 1, previous: 1))
@@ -190,6 +225,62 @@ struct Checks {
         let empty = try await router.editSalvo(renamed, action: .delete, name: "", reviewed: recalled)
         precondition(empty == Salvo.blank(8) && FakeKumo.second == 4 && FakeKumo.salvoWrites == 4)
         precondition(FakeKumo.recalls == 1 && FakeKumo.writes == 2)
-        print("Passed KUMO routing, salvo, lock, stale state and verification checks")
+        try await checkChannels(router, matrix)
+        print("Passed routing, highlight, salvo, label, lock, stale state and verification checks")
+    }
+
+    static func checkChannels(_ router: KumoClient, _ matrix: Matrix) async throws {
+        let src = ChannelID(input: true, number: 4)
+        let dst = ChannelID(input: false, number: 2)
+        let old = try await router.channelSettings(src)
+        precondition(old.output == nil && old.label == ChannelLabel(name: "Fly", description: "Cam"))
+        precondition(matrix.label(for: src) == old.label)
+        var name = ChannelLabel(name: "A + B & C", description: "50% #1")
+        let url = try Endpoint("studio.local").labelURL(src, line: 1, value: name.name)
+        precondition(url.absoluteString.hasSuffix("value=A%20%2B%20B%20%26%20C"))
+        let updated = try await router.updateChannel(src, original: old, text: name, locked: false)
+        precondition(updated.label == name && FakeKumo.edits.count == 2)
+        do {
+            _ = try await router.updateChannel(src, original: old, text: name, locked: false)
+            fatalError("Overwrote someone else's edit")
+        } catch LabelError.changed {}
+        do {
+            _ = try await router.updateChannel(src, original: updated, text: name, locked: true)
+            fatalError("Locked a source")
+        } catch KumoError.model {}
+        name.description = ""
+        let cleared = try await router.updateChannel(src, original: updated, text: name, locked: false)
+        precondition(cleared.label.description.isEmpty && FakeKumo.edits.count == 3)
+        let output = try await router.channelSettings(dst)
+        FakeKumo.second = 3
+        do {
+            _ = try await router.updateChannel(dst, original: output, text: name, locked: true)
+            fatalError("Locked a changed feed")
+        } catch KumoError.stale {}
+        FakeKumo.second = 4
+        precondition(FakeKumo.edits.count == 3)
+        let label = ChannelLabel(name: "Stage", description: "Left")
+        let protectedFeed = try await router.updateChannel(dst, original: output, text: label, locked: true)
+        precondition(protectedFeed.output == OutputState(source: 4, locked: true))
+        precondition(FakeKumo.edits.suffix(3).elementsEqual(["eParamID_XPT_Destination2_Line_1",
+            "eParamID_XPT_Destination2_Line_2", "eParamID_XPT_Destination2_Locked"]))
+        do {
+            _ = try await router.take(Patch(source: 3, destination: 2, previous: 4))
+            fatalError("Lock bypassed")
+        } catch KumoError.locked {}
+        FakeKumo.ignoreWrite = true
+        do {
+            _ = try await router.updateChannel(dst, original: protectedFeed, text: name, locked: false)
+            fatalError("Label failure ignored")
+        } catch LabelError.unconfirmed {}
+        precondition(FakeKumo.edits.count == 7 && FakeKumo.locked.contains(2))
+        do {
+            _ = try await router.updateChannel(dst, original: protectedFeed, text: label, locked: false)
+            fatalError("Ignored lock write accepted")
+        } catch LabelError.lockUnconfirmed {}
+        FakeKumo.ignoreWrite = false
+        let unlocked = try await router.updateChannel(dst, original: protectedFeed, text: label, locked: false)
+        precondition(unlocked.output == OutputState(source: 4, locked: false))
+        precondition(FakeKumo.edits.count == 9 && FakeKumo.writes == 2 && FakeKumo.recalls == 1)
     }
 }

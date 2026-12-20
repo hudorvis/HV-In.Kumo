@@ -1,14 +1,20 @@
-# In.Kumo v26.12.20.04
+# In.Kumo v26.12.20.05
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 
-## Compact settings
+## Channel settings and locks
 
-This revision changes the Kumo Routers sheet and manual router form. Router names and settings use the scalable iOS footnote style (13 pt at default size), with caption 2 for IP addresses and section labels (11 pt). Dynamic Type remains available. Rows can grow with larger text. The main routing panel and Salvos keep their existing sizes.
+Press and hold any source or destination for 0.6 seconds to edit its **Name** (KUMO line 1) and **Description** (line 2). The patch panel displays the combined label and keeps the routing information underneath. **Save** writes only changed fields. **Cancel** discards edits. Opening the editor cancels any pending Take. In Demo, editing affects the simulated router only.
+
+Destinations also have a **Lock** switch. Turning it off requires confirmation when you save. A locked output cannot be changed by Take or by any salvo that would reroute it. Source labels have no hardware lock. Edits use independent requests. In.Kumo compares the labels before saving and reads back each change. It checks the feed and lock again before writing a lock change. If a step fails, earlier changes may already be on the router. Reload the channel before trying again.
+
+For your first live check, use a spare off-air destination. Record its current settings, change one label, verify it in the KUMO web panel and restore it. Toggle Lock, check both panels and verify that routing is unchanged. Restore the prior lock state.
+
+The settings and Salvos sheets use the same scalable 13 pt body, 11 pt secondary and 15 pt title styles at default size. The Salvos icon stays at the upper left in full screen.
 
 ## Try the panel
 
-The app starts in **Demo**. Choose **FlyCam** on the left and **Preview** on the right, or select them in reverse order. The dashed cable previews the change. Tap **Take** to switch the simulated output. Tap **×** to cancel a pending change. **Program** is locked in the demo.
+The app starts in **Demo**. Choose **FlyCam** on the left and **Preview** on the right, or select them in reverse order. With a destination selected, the only highlighted source is its live feed. Check the pending change beside Take. Selecting a new source after the destination also draws a dashed preview. Moving to a different destination cancels the previous proposal. Tap **Take** to switch the simulated output. Tap **×** to cancel a pending change. **Program** is locked in the demo.
 
 Solid cables show the currently reported routes. Each source shows the destination names it feeds. On a small screen, “Program +2” means Program and two more outputs. Select the source and tap the list button beside Take to see every output number and name. Each destination shows its current source. An empty circle identifies an unused source. When you select a source, its cables stand out. Scroll both lists together to keep the lines aligned. A selection stays active while you scroll.
 
@@ -18,7 +24,7 @@ Tap either the status at the left or the router name at the right to open **Kumo
 - **Add Manual** accepts an IPv4 address or a .local hostname. Enter an optional name. Choose **Save** to keep the address even when offline, or **Connect** to open it now. Use the information button to edit the entry or enter a password.
 - **Recent** keeps the last five distinct addresses with a successful connection. Reconnecting moves that address to the front. Failed attempts and demo use do not displace entries.
 - **Saved** holds your starred routers. Tap the star again to remove a saved entry. Recent history is independent.
-- **Keep Screen Awake** defaults to on and remembers your preference across launches. The app releases the idle timer when it stops being active. **Colour rows by source** switches between dark and tinted rows.
+- **Keep Screen Awake** defaults to on and remembers your preference across launches. The app releases the idle timer when it stops being active. **Colour by Source** switches between dark and tinted rows.
 
 Green indicates an available router, red indicates that the router could not be verified, and a spinner means a check is pending. Known or KUMO-named devices requesting authentication can appear with a lock. The picker checks known addresses about every eight seconds while open. It uses Bonjour HTTP announcements on port 80 and reads KUMO product and port counts without writing any routes. Networks that block multicast, renamed password-protected devices and firmware that does not advertise the HTTP service may require manual entry. An IP address and a hostname for the same device are treated as different entries.
 

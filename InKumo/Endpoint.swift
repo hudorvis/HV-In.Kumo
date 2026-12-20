@@ -42,3 +42,29 @@ struct Endpoint: Sendable {
         return base.appendingPathComponent("config").appending(queryItems: items)
     }
 }
+
+enum LabelError: LocalizedError {
+    case invalid, changed, unconfirmed, lockUnconfirmed
+    var errorDescription: String? {
+        switch self {
+        case .invalid: return "Use a single line in each field."
+        case .changed: return "Another panel changed this label."
+        case .unconfirmed: return "The KUMO returned different label text."
+        case .lockUnconfirmed: return "The KUMO did not confirm the destination lock."
+        }
+    }
+}
+
+extension Endpoint {
+    func labelURL(_ channel: ChannelID, line: Int, value: String) throws -> URL {
+        guard line == 1 || line == 2 else { throw LabelError.invalid }
+        // Encode literal plus, ampersand and percent signs as data.
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard let encoded = value.addingPercentEncoding(withAllowedCharacters: safe),
+              var parts = URLComponents(url: config(channel.parameter(line)), resolvingAgainstBaseURL: false)
+            else { throw LabelError.invalid }
+        parts.percentEncodedQuery = "action=set&configid=0&paramid=eParamID_\(channel.parameter(line))&value=\(encoded)"
+        guard let url = parts.url else { throw LabelError.invalid }
+        return url
+    }
+}

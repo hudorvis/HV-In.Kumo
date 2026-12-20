@@ -39,6 +39,9 @@ struct ContentView: View {
         .sheet(isPresented: $settings) {
             SettingsView(router: router).presentationDragIndicator(.visible)
         }
+        .sheet(item: $router.editingChannel) { channel in
+            ChannelEditor(router: router, channel: channel)
+        }
         .sheet(isPresented: $showSalvos) {
             SalvoView(router: router).presentationDragIndicator(.visible)
         }
@@ -80,7 +83,8 @@ struct ContentView: View {
                     .overlay(alignment: .leading) { salvoButton }
                     .overlay(alignment: .trailing) { expandButton }
             }
-            HStack(spacing: 12) {
+            HStack(spacing: expanded ? 6 : 12) {
+                if expanded { salvoButton }
                 Button(action: openRouters) {
                     HStack(spacing: 6) {
                         Circle().fill(statusColour).frame(width: 7, height: 7)
@@ -95,7 +99,7 @@ struct ContentView: View {
                     }.frame(minHeight: 34).contentShape(Rectangle())
                 }.disabled(router.sending)
                     .accessibilityLabel("Kumo Routers, \(routerName)")
-                if expanded { salvoButton; expandButton }
+                if expanded { expandButton }
             }.font(.caption).foregroundStyle(.secondary)
         }.buttonStyle(.plain)
     }
@@ -117,7 +121,7 @@ struct ContentView: View {
                 Image(systemName: "square.3.layers.3d").font(.system(size: 17, weight: .medium))
                 if !expanded { Text("Salvos").font(.system(size: 13, weight: .semibold, design: .rounded)) }
             }
-            .foregroundStyle(InTheme.yellow).frame(minWidth: 40, minHeight: 44).contentShape(Rectangle())
+            .foregroundStyle(InTheme.yellow).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }.disabled(!router.enabled).accessibilityLabel("Salvos")
     }
 

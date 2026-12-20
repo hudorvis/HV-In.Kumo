@@ -40,13 +40,10 @@ struct SettingsView: View {
                         Text("Tap a star to save a router.").foregroundStyle(.secondary)
                     }
                     ForEach(router.book.saved) { row($0) }
-                } header: { sectionLabel("Saved") } footer: {
-                    Text("Green means available. Red means unavailable. A lock means a password may be needed.")
-                        .font(.caption2)
-                }
+                } header: { sectionLabel("Saved") }
                 Section {
                     Toggle("Keep Screen Awake", isOn: $awake)
-                    Toggle("Colour rows by source", isOn: $tinted)
+                    Toggle("Colour by Source", isOn: $tinted)
                     if router.mode == .live {
                         LabeledContent(router.matrix.model, value: router.address)
                         Button("Reload labels and routes") { router.refresh(); dismiss() }
@@ -56,7 +53,7 @@ struct SettingsView: View {
                     }
                     Button(router.mode == .demo ? "Reset demo" : "Open demo") { router.demo(); dismiss() }
                 }.disabled(router.sending)
-                Section { LabeledContent("In.Kumo", value: "v26.12.20.04").font(.caption) }
+                Section { LabeledContent("In.Kumo", value: "v26.12.20.05").font(.caption) }
             }
             .font(.footnote)
             .listSectionSpacing(.compact)

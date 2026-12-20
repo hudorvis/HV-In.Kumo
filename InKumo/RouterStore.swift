@@ -16,6 +16,8 @@ final class RouterStore: ObservableObject {
     @Published private(set) var salvoMessage: String?
     @Published private(set) var salvoBusy = false
     @Published private(set) var salvoError: String?
+    @Published var editingChannel: ChannelID?
+    @Published private(set) var channelProblem: String?
     private var salvoReader: Task<Void, Never>?
     private var readID = 0
     private var client: KumoClient?
@@ -44,13 +46,15 @@ final class RouterStore: ObservableObject {
         guard enabled else { return }
         notice = nil
         if input {
-            selection.source = selection.source == id ? nil : id
+            selection.selectSource(id)
         } else {
             selection.selectDestination(id, on: matrix)
         }
     }
 
     @discardableResult private func stop() -> Int {
+        editingChannel = nil
+        channelProblem = nil
         cancelSalvoRead()
         salvoBusy = false
         generation += 1
@@ -189,10 +193,15 @@ final class RouterStore: ObservableObject {
     func background() {
         guard mode == .live || mode == .loading else { return }
         let wasSending = sending
+        let wasEditing = editingChannel != nil
         let wasSalvo = salvoBusy
         stop()
         mode = .paused
         if wasSending {
+            if wasEditing {
+                warning = "Channel edit interrupted. Check the label and lock after resync."
+                return
+            }
             warning = wasSalvo ? "Salvo operation interrupted. Check the slot and live outputs after resync." : "Take interrupted. Check the output after resync."
         }
     }
@@ -290,6 +299,72 @@ extension RouterStore {
         case .rename: return "Salvo \(number) renamed."
         case .delete: return "Slot \(number) cleared. Live routing unchanged."
         case .recall: return "Salvo \(number) recalled. Routes verified."
+        }
+    }
+}
+
+extension RouterStore {
+    func editChannel(_ channel: ChannelID) {
+        guard enabled else { return }
+        clear()
+        channelProblem = nil
+        editingChannel = channel
+    }
+
+    private func apply(_ settings: ChannelSettings, to channel: ChannelID) {
+        matrix.update(channel, with: settings.label)
+        if !channel.input, let state = settings.output { matrix.routes[channel.number - 1] = state }
+    }
+
+    func readChannel(_ channel: ChannelID) async throws -> ChannelSettings {
+        guard editingChannel == channel, enabled else { throw CancellationError() }
+        channelProblem = nil
+        if mode == .demo {
+            return ChannelSettings(label: matrix.label(for: channel),
+                                   output: channel.input ? nil : matrix.routes[channel.number - 1])
+        }
+        guard let client else { throw CancellationError() }
+        let id = generation
+        let result = try await client.channelSettings(channel)
+        try Task.checkCancellation()
+        guard id == generation, editingChannel == channel else { throw CancellationError() }
+        matrix.update(channel, with: result.label)
+        return result
+    }
+
+    func saveChannel(_ channel: ChannelID, original: ChannelSettings, text: ChannelLabel, locked: Bool) {
+        guard enabled, editingChannel == channel, text.valid else { return }
+        if mode == .demo {
+            var state = original.output
+            state?.locked = locked
+            apply(ChannelSettings(label: text, output: state), to: channel)
+            editingChannel = nil
+            notice = "Demo • \(channel.title) saved"
+            return
+        }
+        guard let device = client else { return }
+        generation += 1
+        let id = generation
+        task?.cancel()
+        sending = true
+        task = Task {
+            do {
+                let result = try await device.updateChannel(channel, original: original, text: text, locked: locked)
+                guard id == generation else { return }
+                apply(result, to: channel)
+                notice = "\(channel.title) saved"
+                editingChannel = nil
+            } catch {
+                guard id == generation else { return }
+                // Several independent parameters may have been written. Never
+                // retry an unlock or roll back someone else's changes.
+                let actual = try? await device.channelSettings(channel)
+                guard id == generation else { return }
+                if let actual { apply(actual, to: channel) }
+                channelProblem = "\(error.localizedDescription) Some changes may have been saved. Reload to review the router."
+            }
+            sending = false
+            monitor(device, id: id)
         }
     }
 }

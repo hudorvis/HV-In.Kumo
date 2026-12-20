@@ -35,12 +35,12 @@ actor KumoClient {
         return data
     }
 
-    private func read(_ parameter: String) async throws -> String {
+    private func read(_ parameter: String, preservingSpaces: Bool = false) async throws -> String {
         let data = try await send(URLRequest(url: endpoint.config(parameter)))
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw KumoError.malformed
         }
-        if let s = json["value"] as? String { return s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let s = json["value"] as? String { return preservingSpaces ? s : s.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let n = json["value"] as? NSNumber { return n.stringValue }
         throw KumoError.malformed
     }
@@ -63,12 +63,30 @@ actor KumoClient {
               result["login"] as? String == "success" else { throw KumoError.authentication }
     }
 
-    private func label(_ port: String, fallback: String) async throws -> String {
-        async let first = read("XPT_\(port)_Line_1")
-        async let second = read("XPT_\(port)_Line_2")
-        let lines = try await [first, second]
-        let name = lines.filter { !$0.isEmpty }.joined(separator: " ")
-        return name.isEmpty ? fallback : name
+    func label(for channel: ChannelID) async throws -> ChannelLabel {
+        guard let size, (1...(channel.input ? size.inputs : size.outputs)).contains(channel.number)
+            else { throw KumoError.model }
+        async let name = read(channel.parameter(1), preservingSpaces: true)
+        async let detail = read(channel.parameter(2), preservingSpaces: true)
+        return try await ChannelLabel(name: name, description: detail)
+    }
+
+    // The two label parameters are independent. Check for changes from
+    // another panel and verify each write before advancing to the next line.
+    func saveLabel(for channel: ChannelID, original: ChannelLabel, draft: ChannelLabel) async throws -> ChannelLabel {
+        guard draft.valid else { throw LabelError.invalid }
+        var expected = original
+        for line in 1...2 {
+            let newValue = line == 1 ? draft.name : draft.description
+            guard newValue != (line == 1 ? original.name : original.description) else { continue }
+            guard try await label(for: channel) == expected else { throw LabelError.changed }
+            try Task.checkCancellation()
+            let url = try endpoint.labelURL(channel, line: line, value: newValue)
+            _ = try await send(URLRequest(url: url))
+            if line == 1 { expected.name = newValue } else { expected.description = newValue }
+            guard try await label(for: channel) == expected else { throw LabelError.unconfirmed }
+        }
+        return expected
     }
 
     func load(password: String) async throws -> Matrix {
@@ -91,14 +109,14 @@ actor KumoClient {
     func snapshot() async throws -> Matrix {
         let (name, ins, outs) = try await identify()
         size = (ins, outs)
-        var m = Matrix(model: name, inputs: [], outputs: [], routes: [])
-        for i in 1...ins {
-            let text = try await label("Source\(i)", fallback: "Source \(i)")
-            m.inputs.append(text)
-        }
-        for d in 1...outs {
-            let text = try await label("Destination\(d)", fallback: "Destination \(d)")
-            m.outputs.append(text)
+        var m = Matrix(model: name, inputs: Array(repeating: "", count: ins),
+                       outputs: Array(repeating: "", count: outs), routes: [])
+        for input in [true, false] {
+            for index in 1...(input ? ins : outs) {
+                let channel = ChannelID(input: input, number: index)
+                let value = try await label(for: channel)
+                m.update(channel, with: value)
+            }
         }
         for d in 1...outs {
             let state = try await output(d)
@@ -199,5 +217,39 @@ extension KumoClient {
             if actual.map(\.source) == item.expectedSources(from: before) { return actual }
         }
         throw SalvoProblem.recallMismatch
+    }
+}
+
+extension KumoClient {
+    func channelSettings(_ channel: ChannelID) async throws -> ChannelSettings {
+        let text = try await label(for: channel)
+        var state: OutputState?
+        if !channel.input { state = try await output(channel.number) }
+        return ChannelSettings(label: text, output: state)
+    }
+
+    func updateChannel(_ channel: ChannelID, original: ChannelSettings, text: ChannelLabel,
+                       locked: Bool) async throws -> ChannelSettings {
+        guard channel.input == (original.output == nil), !channel.input || !locked else { throw KumoError.model }
+        guard text.valid else { throw LabelError.invalid }
+        let changeLock = original.output.map { $0.locked != locked } ?? false
+        let before = try await channelSettings(channel)
+        guard before.label == original.label else { throw LabelError.changed }
+        if changeLock && before.output != original.output { throw KumoError.stale }
+
+        if text != original.label {
+            _ = try await saveLabel(for: channel, original: original.label, draft: text)
+        }
+        // Unlock only after label verification and a fresh check of the protected feed.
+        if changeLock {
+            let live = try await output(channel.number)
+            guard live == original.output else { throw KumoError.stale }
+            let url = endpoint.config("XPT_Destination\(channel.number)_Locked", value: locked ? 1 : 0)
+            _ = try await send(URLRequest(url: url))
+        }
+        let result = try await channelSettings(channel)
+        guard result.label == text else { throw LabelError.unconfirmed }
+        if changeLock && result.output?.locked != locked { throw LabelError.lockUnconfirmed }
+        return result
     }
 }

@@ -13,7 +13,7 @@ struct TakeBar: View {
             let r = m.routes[d - 1]
             if r.locked { return "\(m.outputs[d - 1]) is locked" }
             if s.source == r.source { return "Already routed to \(m.outputs[d - 1])" }
-            if let src = s.source { return "\(m.input(src)) → \(m.outputs[d - 1])" }
+            if let src = s.source { return "Pending • \(m.input(src)) → \(m.outputs[d - 1])" }
             return "\(m.input(r.source)) → \(m.outputs[d - 1])"
         }
         if let src = s.source { return "\(m.input(src)) → Choose destination" }
@@ -30,7 +30,7 @@ struct TakeBar: View {
                 .foregroundStyle(.white.opacity(0.87)).multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.73).frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.updatesFrequently)
-            if let source = router.selection.source, !router.sending {
+            if let source = router.selection.highlightedSource(on: router.matrix), !router.sending {
                 Button { showingRoutes = true } label: {
                     Image(systemName: "list.bullet").frame(width: 38, height: 44)
                         .foregroundStyle(InTheme.wire(source))
@@ -48,7 +48,7 @@ struct TakeBar: View {
         }.buttonStyle(.plain).padding(.vertical, 6)
         .sheet(isPresented: $showingRoutes) {
             NavigationStack {
-                if let source = router.selection.source {
+                if let source = router.selection.highlightedSource(on: router.matrix) {
                     let m = router.matrix
                     List {
                         if m.count(source) == 0 { Text("Unrouted").foregroundStyle(.secondary) }
@@ -71,6 +71,6 @@ struct TakeBar: View {
                 }
             }.presentationDetents([.medium, .large])
         }
-        .onChange(of: router.selection.source) { _, src in if src == nil { showingRoutes = false } }
+        .onChange(of: router.selection.highlightedSource(on: router.matrix)) { _, src in if src == nil { showingRoutes = false } }
     }
 }

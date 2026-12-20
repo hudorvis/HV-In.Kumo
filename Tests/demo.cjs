@@ -8,7 +8,8 @@ for(const width of [320,393,768,844,1024,1194]){
   appendChild(b){this.children.push(b)},setAttribute(k,v){this[k]=v},
   getBoundingClientRect(){return {width:width*.25,height:44*16}},close(){},showModal(){}}}
  function $(key){if(!els.has(key))els.set(key,element());return els.get(key)}
- const env={document:{querySelector:$,createElement:element},window:{innerWidth:width,addEventListener(){}},ResizeObserver:class{observe(){}}}
+ let timer=null
+ const env={setTimeout(fn,ms){assert.equal(ms,600);timer=fn;return 1},clearTimeout(){timer=null},document:{querySelector:$,createElement:element},window:{innerWidth:width,addEventListener(){}},ResizeObserver:class{observe(){}}}
  vm.runInNewContext(script,env)
  const click=(sel,n)=>$(sel).children[n-1].onclick(),can=()=>!$("#take").disabled
  assert.equal($("#in").children.length,16)
@@ -21,7 +22,18 @@ for(const width of [320,393,768,844,1024,1194]){
  assert.equal($("#wires").innerHTML.match(/<path/g).length,32)
  click("#in",4); click("#out",1)
  assert.equal(can(),false);assert.equal($("#note").textContent,"Program is locked")
- click("#out",2);assert.equal(can(),true); assert.match($("#wires").innerHTML,/stroke-dasharray/)
+ const active=()=>$("#in").children.map((b,i)=>b["aria-pressed"]?i+1:null).filter(Boolean)
+ assert.deepEqual(active(),[9])
+ click("#out",2);assert.equal(can(),false);assert.deepEqual(active(),[10])
+ click("#in",4);assert.equal(can(),true);assert.match($("#wires").innerHTML,/stroke-dasharray/)
+ assert.deepEqual(active(),[10])
+ $("#clear").onclick()
+ click("#in",4);click("#out",2);assert.equal(can(),true)
+ assert.deepEqual(active(),[10])
+ assert.doesNotMatch($("#wires").innerHTML,/stroke-dasharray/)
+ assert.match($("#note").textContent,/Pending.*FlyCam/)
+ $("#details").onclick();assert.equal($("#srcname").textContent,"ATEM PVW")
+ $("#closeList").onclick()
  $("#take").onclick()
  assert.match($("#out").children[1].innerHTML,/FlyCam/)
  assert.match($("#in").children[3]["aria-label"],/2 outputs/)
@@ -39,6 +51,36 @@ for(const width of [320,393,768,844,1024,1194]){
  const evaluate=code=>vm.runInNewContext(code,env)
  const openSlot=i=>evaluate("showSlot("+(i-1)+")")
  const apply=(kind,name)=>{$("#salvo"+kind).onclick();if(name!==undefined)$("#salvoName").value=name;$("#salvoApply").onclick()}
+ const touch={isPrimary:true,button:0,clientX:10,clientY:10}
+ const hold=(selector,i)=>{
+  const button=$(selector).children[i-1]
+  button.onpointerdown(touch);timer();button.onpointerup();button.onclick()
+  assert.equal(evaluate("src===-1&&dst===-1"),true)
+ }
+ const b=$("#in").children[0]
+ b.onpointerdown(touch);b.onpointermove({...touch,clientY:25});assert.equal(timer,null)
+ const before=evaluate("routes.join(',')")
+ hold("#in",4);assert.equal($("#destLock").hidden,true)
+ $("#channelName").value="A&B";$("#channelDescription").value="<CAM>"
+ $("#channelSave").onclick()
+ assert.match($("#in").children[3].innerHTML,/A&amp;B &lt;CAM&gt;/)
+ hold("#in",4);assert.equal($("#channelDescription").value,"<CAM>")
+ $("#channelCancel").onclick()
+ hold("#out",2);assert.equal($("#destLock").hidden,false)
+ $("#channelName").value="Preview";$("#channelDescription").value="East"
+ $("#lockEnabled").checked=true;$("#channelSave").onclick()
+ click("#in",3);click("#out",2);assert.equal(can(),false)
+ assert.equal($("#note").textContent,"Preview East is locked")
+ openSlot(2);assert.equal($("#salvoRecall").disabled,true)
+ hold("#out",2);$("#lockEnabled").checked=false;$("#channelSave").onclick()
+ assert.equal($("#unlockConfirm").hidden,false)
+ assert.equal(evaluate("locks.has(1)"),true)
+ $("#unlockSave").onclick()
+ assert.equal(evaluate("locks.has(1)"),false)
+ assert.equal(evaluate("routes.join(',')"),before)
+ evaluate("switchDemo('other')");assert.equal(evaluate("inputs[3]"),"FlyCam")
+ evaluate("switchDemo('192.168.1.80')");assert.equal(evaluate("inputs[3]"),"A&B <CAM>")
+ $("#reset").onclick()
  $("#salvos").onclick()
  assert.equal($("#slots").children.length,8)
  const original=evaluate("routes.join(',')")
@@ -83,4 +125,4 @@ for(const width of [320,393,768,844,1024,1194]){
  vm.runInNewContext("toggle(saved[0])",env)
  assert.equal(vm.runInNewContext("saved.length",env),2)
 }
-console.log("Offline routing, router picker and salvo logic passed for six simulated widths")
+console.log("Offline routing, channel editing, locks, router picker and salvo logic passed for six simulated widths")

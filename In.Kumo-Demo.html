@@ -109,7 +109,7 @@ dialog input[type=text]{width:100%;height:44px;margin:4px 0;border-radius:8px;bo
 @media(max-width:800px){.port .feed{max-width:100%}}
 
 #salvos{position:absolute;left:0;top:0;height:44px;gap:5px;font-size:13px;color:var(--yellow);font-weight:600}
-#salvos svg{width:18px}.expanded #salvos{left:42%}.expanded #salvos span{display:none}
+#salvos svg{width:18px}.expanded #salvos{left:0;width:44px}.expanded header{padding-left:48px}.expanded #salvos span{display:none}.expanded #settings{flex:0 1 auto;overflow:hidden}.expanded .pill{flex-shrink:0}
 #salvoPanel h2{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #salvoPanel section{gap:8px}#salvoBack{min-width:46px}
 #salvoPanel .box button{width:100%;min-height:50px;gap:12px;border-bottom:1px solid #fff1;justify-content:flex-start}
@@ -147,6 +147,24 @@ dialog input[type=text]{width:100%;height:44px;margin:4px 0;border-radius:8px;bo
 #chooser #reset{margin-top:7px;font-size:12px}
 #chooser #entry input{margin:3px 0;font-family:inherit;font-size:13px}
 @media(pointer:coarse){#chooser #entry input:focus{font-size:16px}}
+#salvoPanel,#channelPanel{font-size:12px;padding:6px 13px 14px}
+#salvoPanel h2,#channelPanel h2{font-size:14px;margin:0}
+#salvoPanel h3,#channelPanel h3{font-size:11px;margin:10px 0 4px 10px}
+#salvoPanel p,#channelPanel p{font-size:11px;line-height:1.35;margin:7px}
+#salvoPanel .box button{font-size:12px;min-height:44px;gap:9px}
+#salvoPanel .box button b{font-size:12px}
+#salvoPanel .box button small,#salvoPanel .change small{font-size:11px}
+#salvoPanel .change{padding:7px 0;overflow-wrap:anywhere}
+#salvoPanel .change small{margin-top:2px}
+#salvoPanel input[type=text],#channelPanel input[type=text]{font:inherit;margin:2px 0 7px}
+@media(pointer:coarse){#salvoPanel input[type=text]:focus,#channelPanel input[type=text]:focus{font-size:16px}}
+#channelPanel section button{min-width:48px}
+#channelPanel .field{display:block;color:#bbb;font-size:11px;padding:9px 0 0;border:none}
+#channelPanel .field input[type=text]{font-size:13px}
+#channelPanel #destLock{min-height:44px;padding:4px 0;border-bottom:0}
+#channelPanel #lockEnabled{margin-right:0}
+#unlockConfirm button{flex:1}
+.port{-webkit-touch-callout:none;touch-action:pan-y}
 </style>
 <main>
 <header>
@@ -171,7 +189,7 @@ dialog input[type=text]{width:100%;height:44px;margin:4px 0;border-radius:8px;bo
 <p>Demo only · Routers and connections are simulated.</p>
 <label>Keep Screen Awake <input type="checkbox" id="awake" checked></label>
 <p id="wakeState" aria-live="polite"></p>
-<label>Colour rows by source <input type="checkbox" id="tint"></label>
+<label>Colour by Source <input type="checkbox" id="tint"></label>
 <button id="reset">Reset demo</button></div>
 <div id="entry" hidden><h3>Add Manual</h3>
 <input type="text" id="name" aria-label="Name" placeholder="Name (optional)" maxlength="60">
@@ -179,6 +197,17 @@ dialog input[type=text]{width:100%;height:44px;margin:4px 0;border-radius:8px;bo
 <p>Save the address or simulate a connection. This demo sends no network requests.</p>
 <section><button id="cancel">Cancel</button><button id="save">Save</button><button id="connect">Connect</button></section></div>
 <p id="msg" role="status"></p>
+</dialog>
+<dialog id="channelPanel" aria-labelledby="channelTitle">
+<section><button id="channelCancel">Cancel</button><h2 id="channelTitle">Channel</h2><button id="channelSave">Save</button></section>
+<h3>Demo</h3>
+<div class="box">
+<label class="field">Name<input type="text" id="channelName" autocomplete="off" spellcheck="false"></label>
+<label class="field">Description<input type="text" id="channelDescription" autocomplete="off" spellcheck="false"></label>
+<label id="destLock">Lock<input type="checkbox" id="lockEnabled"></label>
+</div>
+<p id="lockHint"></p>
+<section id="unlockConfirm" hidden><button id="keepLocked">Cancel</button><button class="danger" id="unlockSave">Unlock and Save</button></section>
 </dialog>
 <dialog id="destinations"><section><h2 id="srcname"></h2><button id="closeList">Done</button></section><div class="box" id="names"></div></dialog>
 <dialog id="salvoPanel">
@@ -209,7 +238,62 @@ colours="ff6466 ff9552 ffc751 e8ed55 a8ee52 4ee990 36deb9 4ed8f5 589fff 817cff b
 initial=[9,10,1,4,2,5,3,6,9,11,8,1,9,15,12,7].map(n=>n-1),arrow=$(".headings svg").outerHTML,
 lock='<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="12" rx="3"/><path fill="none" stroke-width="3" d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>'
 let routes=initial.slice(),src=-1,dst=-1,notice=""
-function ready(){return src>=0&&dst>0&&routes[dst]!==src}
+const factoryInputs=inputs.slice(), factoryOutputs=outputs.slice()
+let fields=new Map(),locks=new Set([0]),sourceLast=false,editing=null
+const escapeLabel=s=>s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+function focusSource(){return dst<0?src:routes[dst]}
+function ready(){return src>=0&&dst>=0&&!locks.has(dst)&&routes[dst]!==src}
+function openChannel(left,i){
+ clearSelection()
+ editing={left,i}
+ const [name,description]=fields.get(keyFor(left,i))||[(left?inputs:outputs)[i],""]
+ $("#channelTitle").textContent=(left?"Source ":"Destination ")+(i+1)
+ $("#channelName").value=name;$("#channelDescription").value=description
+ $("#destLock").hidden=left;$("#lockEnabled").checked=!left&&locks.has(i)
+ $("#lockHint").textContent=left?"":"Source • "+inputs[routes[i]]+" — Lock prevents routing changes to this destination."
+ $("#unlockConfirm").hidden=true
+ $("#channelPanel").showModal()
+}
+function keyFor(left,i){return (left?"in":"out")+i}
+function saveChannel(unlock=false){
+ if(!editing)return
+ const {left,i}=editing
+ if(!left&&locks.has(i)&&!$("#lockEnabled").checked&&!unlock){
+  $("#unlockConfirm").hidden=false;return
+ }
+ const pair=[$("#channelName").value,$("#channelDescription").value]
+ fields.set(keyFor(left,i),pair)
+ const arr=left?inputs:outputs
+ arr[i]=pair.map(v=>v.trim()).filter(Boolean).join(" ")||$("#channelTitle").textContent
+ if(!left){if($("#lockEnabled").checked)locks.add(i);else locks.delete(i)}
+ editing=null;$("#channelPanel").close();clearSelection("Demo • "+$("#channelTitle").textContent+" saved")
+}
+$("#channelSave").onclick=()=>saveChannel()
+$("#unlockSave").onclick=()=>saveChannel(true)
+$("#keepLocked").onclick=()=>{$("#lockEnabled").checked=true;$("#unlockConfirm").hidden=true}
+$("#lockEnabled").onchange=()=>{$("#unlockConfirm").hidden=true}
+$("#channelCancel").onclick=()=>{editing=null;$("#channelPanel").close()}
+function bindPort(b,left,i){
+ let timeout=null,pressed=false,x,y
+ const cancel=()=>{if(timeout!==null)clearTimeout(timeout);timeout=null}
+ b.onpointerdown=e=>{
+  cancel();pressed=false
+  if(!e.isPrimary||e.button!==0)return
+  x=e.clientX;y=e.clientY
+  timeout=setTimeout(()=>{timeout=null;pressed=true;openChannel(left,i)},600)
+ }
+ b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()}
+ b.onpointercancel=b.onpointerup=b.onpointerleave=cancel
+ b.oncontextmenu=e=>e.preventDefault()
+ b.onkeydown=e=>{if(e.key==="F2"){e.preventDefault();openChannel(left,i)}}
+ b.onclick=()=>{
+  if(pressed){pressed=false;return}
+  notice="";sourceLast=left
+  if(left)src=src===i?-1:i
+  else {if(dst>=0)src=-1;dst=dst===i?-1:i}
+  render()
+ }
+}
 function draw(){
  const svg=$("#wires"),w=svg.getBoundingClientRect().width,h=svg.getBoundingClientRect().height/16
  let paths=""
@@ -218,32 +302,32 @@ function draw(){
   const thick=(window.innerWidth>=680?3:2.2)+(strong?1:0)
   paths+='<path d="'+curve+'" stroke="black" opacity=".55" stroke-width="'+(thick+2)+'"/><path d="'+curve+'" stroke="'+colours[s]+'" stroke-width="'+thick+'" opacity="'+((src<0&&dst<0)||strong ? .95 : .18)+'" '+(dash?'stroke-dasharray="6 5"':'')+'/>'
  }
- for(let pass of [false,true]) routes.forEach((s,d)=>{if((s===src||d===dst)===pass)link(s,d,pass)})
- if(ready())link(src,dst,true,true)
+ for(let pass of [false,true]) routes.forEach((s,d)=>{if((dst>=0?d===dst:s===src)===pass)link(s,d,pass)})
+ if(ready()&&sourceLast)link(src,dst,true,true)
  svg.innerHTML=paths
 }
 function ports(left){
  const box=$(left?"#in":"#out")
  ;(left?inputs:outputs).forEach((name,i)=>{
   let b=box.children[i]
-  if(!b){b=document.createElement("button");box.appendChild(b);b.onclick=()=>{notice="";if(left)src=src===i?-1:i;else dst=dst===i?-1:i;render()}}
+  if(!b){b=document.createElement("button");box.appendChild(b);bindPort(b,left,i)}
   const s=left?i:routes[i], n=routes.filter(x=>x===i).length
-  b.className="port"+((left?routes[dst]===i:src===s)?" linked":"")
-  b.style.setProperty("--c",colours[s]);b.setAttribute("aria-pressed",(left?src:dst)===i)
+  b.className="port"+((!left&&dst<0&&src===s)?" linked":"")
+  b.style.setProperty("--c",colours[s]);b.setAttribute("aria-pressed",(left?focusSource():dst)===i)
   const names=destinations(i), full=left?(names.join(" · ")||"Unrouted"):inputs[s]
   const short=left&&n>1&&window.innerWidth<1100?names[0]+" +"+(n-1):full
-  b.setAttribute("aria-label",(left?"Source ":"Destination ")+(i+1)+" "+name+", "+(left?n+" outputs, "+full:full+(i===0?", locked":"")))
+  b.setAttribute("aria-label",(left?"Source ":"Destination ")+(i+1)+" "+name+", "+(left?n+" outputs, "+full:full+(locks.has(i)?", locked":"")))
   b.title=full
-  b.innerHTML='<span class="num">'+String(i+1).padStart(2,"0")+'</span><span class="info"><span class="name">'+name+'</span><span class="feed'+(left&&!n?' idle':'')+'">'+short+'</span></span>'+(!left&&i===0?lock:"")+'<i class="'+(left&&!n?'empty':'')+'"></i>'
+  b.innerHTML='<span class="num">'+String(i+1).padStart(2,"0")+'</span><span class="info"><span class="name">'+escapeLabel(name)+'</span><span class="feed'+(left&&!n?' idle':'')+'">'+escapeLabel(short)+'</span></span>'+(!left&&locks.has(i)?lock:"")+'<i class="'+(left&&!n?'empty':'')+'"></i>'
 
  })
 }
 function destinations(i){return outputs.filter((_,d)=>routes[d]===i)}
 function render(){
- $("#details").hidden=src<0
+ $("#details").hidden=focusSource()<0
  ports(true);ports(false);draw()
  $("#take").disabled=!ready();$("#clear").disabled=src<0&&dst<0&&!notice
- $("#note").textContent=notice||(dst===0?"Program is locked":dst>=0?(src===routes[dst]?"Already routed to "+outputs[dst]:inputs[src<0?routes[dst]:src]+" → "+outputs[dst]):src>=0?inputs[src]+" → Choose destination":"Select a source and destination")
+ $("#note").textContent=notice||(locks.has(dst)?outputs[dst]+" is locked":dst>=0?(src===routes[dst]?"Already routed to "+outputs[dst]:(src<0?inputs[routes[dst]]:"Pending • "+inputs[src])+" → "+outputs[dst]):src>=0?inputs[src]+" → Choose destination":"Select a source and destination")
 }
 function clearSelection(msg=""){src=dst=-1;notice=msg;render()}
 $("#clear").onclick=()=>clearSelection()
@@ -295,9 +379,9 @@ function manual(connect){
  else{saved=remember(saved,item);showLists()}
 }
 $("#details").onclick=()=>{
- if(src<0)return
- $("#srcname").textContent=inputs[src]
- $("#names").innerHTML=outputs.map((v,i)=>routes[i]===src?'<div class="row">'+String(i+1).padStart(2,"0")+'　'+v+'</div>':"").join("")||'<div class="row">Unrouted</div>'
+ const live=focusSource();if(live<0)return
+ $("#srcname").textContent=inputs[live]
+ $("#names").innerHTML=outputs.map((v,i)=>routes[i]===live?'<div class="row">'+String(i+1).padStart(2,"0")+'　'+escapeLabel(v)+'</div>':"").join("")||'<div class="row">Unrouted</div>'
  $("#destinations").showModal()
 }
 $("#closeList").onclick=()=>$("#destinations").close()
@@ -307,7 +391,7 @@ $("#cancel").onclick=showLists
 $("#save").onclick=()=>manual(false)
 $("#connect").onclick=()=>manual(true)
 $("#done").onclick=()=>dialog.close()
-$("#reset").onclick=()=>{bank=initialBank();routes=initial.slice();clearSelection();dialog.close()}
+$("#reset").onclick=()=>{restoreChannels();bank=initialBank();routes=initial.slice();clearSelection();dialog.close()}
 let screenLock=null,wakeGeneration=0
 const awake=$("#awake")
 try{awake.checked=localStorage.getItem("inkumo.awake")!=="off"}catch{awake.checked=true}
@@ -345,11 +429,17 @@ function initialBank(){
 let bank=initialBank(),slot=0,action="",demoHost="192.168.1.80"
 const studios=new Map()
 function switchDemo(host){
- studios.set(demoHost,{routes,bank})
+ studios.set(demoHost,{routes,bank,locks,fields,inputs:inputs.slice(),outputs:outputs.slice()})
  demoHost=host
  const existing=studios.get(host)
  routes=existing?existing.routes:initial.slice()
  bank=existing?existing.bank:initialBank()
+ restoreChannels(existing)
+}
+function restoreChannels(existing){
+ locks=existing?.locks||new Set([0]);fields=existing?.fields||new Map()
+ inputs.splice(0,inputs.length,...(existing?.inputs||factoryInputs))
+ outputs.splice(0,outputs.length,...(existing?.outputs||factoryOutputs))
 }
 const panel=$("#salvoPanel")
 function differences(item){return item?routes.map((s,i)=>s!==item.data[i]?i:-1).filter(i=>i>=0):[]}
@@ -380,17 +470,17 @@ function showSlot(i){
  const item=bank[i],delta=differences(item)
  $("#slotTitle").textContent=item?item.name:"Empty"
  for(const key of ["Recall","Rename","Delete"])$("#salvo"+key).hidden=!item
- $("#salvoRecall").disabled=!delta.length||delta.includes(0)
- $("#salvoHint").textContent=delta.includes(0)?"Program is locked. Recall is disabled.":item&&!delta.length?"Current routing matches this salvo.":"Save captures all 16 current routes."
+ $("#salvoRecall").disabled=!delta.length||delta.some(d=>locks.has(d))
+ $("#salvoHint").textContent=delta.some(d=>locks.has(d))?"A destination is locked. Recall is disabled.":item&&!delta.length?"Current routing matches this salvo.":"Save captures all 16 current routes."
  $("#changeTitle").textContent=item?"Recall changes • "+delta.length:""
- $("#changes").innerHTML=delta.map(d=>'<div class="change">'+(d+1)+'　'+outputs[d]+'<small>'+inputs[routes[d]]+' → <span style="color:'+colours[item.data[d]]+'">'+inputs[item.data[d]]+'</span></small></div>').join("")
+ $("#changes").innerHTML=delta.map(d=>'<div class="change">'+(d+1)+'　'+escapeLabel(outputs[d])+'<small>'+escapeLabel(inputs[routes[d]])+' → <span style="color:'+colours[item.data[d]]+'">'+escapeLabel(inputs[item.data[d]])+'</span></small></div>').join("")
  $("#routeTitle").textContent=item?"Stored routes":"Current routes"
- $("#stored").innerHTML=(item?item.data:routes).map((s,d)=>'<div class="change">'+(d+1)+'　'+outputs[d]+'<small style="color:'+colours[s]+'">'+inputs[s]+'</small></div>').join("")
+ $("#stored").innerHTML=(item?item.data:routes).map((s,d)=>'<div class="change">'+(d+1)+'　'+escapeLabel(outputs[d])+'<small style="color:'+colours[s]+'">'+escapeLabel(inputs[s])+'</small></div>').join("")
 }
 function prepareSalvo(kind){
  const item=bank[slot]
  if(!item&&kind!=="Save")return
- if(kind==="Recall"&&(!differences(item).length||differences(item).includes(0)))return
+ if(kind==="Recall"&&(!differences(item).length||differences(item).some(d=>locks.has(d))))return
  action=kind;screen("salvoConfirm")
  $("#salvoError").textContent=""
  $("#salvoName").hidden=!["Rename","Save"].includes(kind)
@@ -407,7 +497,7 @@ function applySalvo(){
   }
   bank[slot]={name,data:action==="Save"?routes.slice():item.data.slice()}
  }else if(action==="Recall"){
-  if(!item||differences(item).includes(0))return
+  if(!item||differences(item).some(d=>locks.has(d)))return
   routes=item.data.slice();clearSelection("Demo • Recalled "+item.name)
  }else if(action==="Delete"){bank[slot]=null}
  else return

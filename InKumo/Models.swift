@@ -10,6 +10,7 @@ struct Matrix: Equatable, Sendable {
     var inputs: [String]
     var outputs: [String]
     var routes: [OutputState]  // Array offsets are zero-based. Wire and display IDs are one-based.
+    var channelLabels: [ChannelID: ChannelLabel] = [:]
     func input(_ id: Int) -> String { inputs.indices.contains(id - 1) ? inputs[id - 1] : "Unrouted" }
     func count(_ id: Int) -> Int { routes.filter { $0.source == id }.count }
 
@@ -41,7 +42,25 @@ struct Selection: Equatable {
     var source: Int?
     var destination: Int?
     var previous: Int?
+    private(set) var sourcePickedLast = false
+    mutating func selectSource(_ id: Int) {
+        source = source == id ? nil : id
+        sourcePickedLast = source != nil
+    }
+    func highlightedSource(on matrix: Matrix) -> Int? {
+        guard let destination else { return source }
+        let live = matrix.routes[destination - 1].source
+        return live > 0 ? live : nil
+    }
+    func highlightsCable(source input: Int, destination output: Int) -> Bool {
+        if let destination { return destination == output }
+        return source == input
+    }
     mutating func selectDestination(_ id: Int, on matrix: Matrix) {
+        // A proposed switch belongs to one output. Browsing to another
+        // destination must not silently arm that output for a Take.
+        if destination != nil { source = nil }
+        sourcePickedLast = false
         destination = destination == id ? nil : id
         previous = destination.map { matrix.routes[$0 - 1].source }
     }
@@ -94,4 +113,47 @@ struct RouterBook: Codable, Equatable {
               let book = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         return book
     }
+}
+
+struct ChannelID: Hashable, Identifiable, Sendable {
+    let input: Bool
+    let number: Int
+    var id: Self { self }
+    var title: String { "\(input ? "Source" : "Destination") \(number)" }
+    func parameter(_ line: Int) -> String {
+        "XPT_\(input ? "Source" : "Destination")\(number)_Line_\(line)"
+    }
+}
+
+struct ChannelLabel: Equatable, Sendable {
+    var name: String
+    var description: String
+
+    var valid: Bool {
+        [name, description].allSatisfy { $0.rangeOfCharacter(from: .controlCharacters) == nil }
+    }
+
+    func display(_ channel: ChannelID) -> String {
+        let text = [name, description].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return text.isEmpty ? channel.title : text
+    }
+}
+
+extension Matrix {
+    func label(for channel: ChannelID) -> ChannelLabel {
+        // In demo mode the original names occupy line one.
+        channelLabels[channel] ?? ChannelLabel(name: (channel.input ? inputs : outputs)[channel.number - 1], description: "")
+    }
+
+    mutating func update(_ channel: ChannelID, with label: ChannelLabel) {
+        channelLabels[channel] = label
+        if channel.input { inputs[channel.number - 1] = label.display(channel) }
+        else { outputs[channel.number - 1] = label.display(channel) }
+    }
+}
+
+struct ChannelSettings: Equatable, Sendable {
+    var label: ChannelLabel
+    var output: OutputState?
 }

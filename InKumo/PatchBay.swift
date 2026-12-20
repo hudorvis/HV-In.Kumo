@@ -47,6 +47,7 @@ struct PatchBay: View {
 
     private func ports(_ input: Bool, _ pitch: CGFloat, _ wide: Bool) -> some View {
         let names = input ? matrix.inputs : matrix.outputs
+        let highlighted = selection.highlightedSource(on: matrix)
         return VStack(spacing: 0) {
             ForEach(names.indices, id: \.self) { index in
                 let id = index + 1
@@ -55,16 +56,26 @@ struct PatchBay: View {
                 let current = input ? destinations.count : state.source
                 let all = destinations.isEmpty ? "Unrouted" : destinations.joined(separator: " · ")
                 let subtitle = input ? all : matrix.input(current)
-                let picked = (input ? selection.source : selection.destination) == id
-                let linked = input ? selection.destination.map { matrix.routes[$0 - 1].source == id } == true :
-                                    selection.source == state.source
-                Button { router.pick(id, input: input) } label: {
-                    PortRow(input: input, number: id, title: names[index],
-                            detail: subtitle, first: destinations.first, extra: max(0, destinations.count - 1),
-                            colour: InTheme.wire(state.source), connected: current != 0,
-                            picked: picked, linked: linked, locked: state.locked,
-                            tinted: tinted, wide: wide, height: pitch)
-                }.buttonStyle(.plain)
+                let picked = (input ? highlighted : selection.destination) == id
+                let linked = !input && selection.destination == nil && selection.source == state.source
+                let channel = ChannelID(input: input, number: id)
+                PortRow(input: input, number: id, title: names[index],
+                        detail: subtitle, first: destinations.first, extra: max(0, destinations.count - 1),
+                        colour: InTheme.wire(state.source), connected: current != 0,
+                        picked: picked, linked: linked, locked: state.locked,
+                        tinted: tinted, wide: wide, height: pitch)
+                    .gesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: 10)
+                        .exclusively(before: TapGesture())
+                        .onEnded { event in
+                            switch event {
+                            case .first: router.editChannel(channel)
+                            case .second: router.pick(id, input: input)
+                            }
+                        })
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { router.pick(id, input: input) }
+                    .accessibilityAction(named: "Edit channel") { router.editChannel(channel) }
                     .disabled(!router.enabled)
                     .accessibilityLabel("\(input ? "Source" : "Destination") \(id), \(names[index])")
                     .accessibilityValue(subtitle + (state.locked ? ", locked" : ""))
@@ -96,11 +107,11 @@ struct PatchBay: View {
             }
             for pass in [false, true] {
                 for (index, state) in routes.enumerated() where state.source > 0 {
-                    let active = picked.source == state.source || picked.destination == index + 1
+                    let active = picked.highlightsCable(source: state.source, destination: index + 1)
                     if active == pass { draw(state.source, index + 1, active: active) }
                 }
             }
-            if let patch { draw(patch.source, patch.destination, active: true, pending: true) }
+            if let patch, picked.sourcePickedLast { draw(patch.source, patch.destination, active: true, pending: true) }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }

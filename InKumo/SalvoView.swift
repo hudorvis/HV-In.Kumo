@@ -11,7 +11,7 @@ struct SalvoView: View {
                 Section {
                     if router.salvoBusy { ProgressView("Reading router slots…") }
                     if let error = router.salvoError {
-                        Text(error).font(.callout).foregroundStyle(.orange)
+                        Text(error).font(.footnote).foregroundStyle(.orange)
                         Button("Refresh") { router.loadSalvos() }
                     }
                     if let message = router.salvoMessage {
@@ -24,7 +24,7 @@ struct SalvoView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Text(String(format: "%02d", slot.id))
-                                    .font(.system(.body, design: .monospaced).weight(.semibold))
+                                    .font(.system(.footnote, design: .monospaced).weight(.semibold))
                                     .foregroundStyle(slot.valid ? InTheme.yellow : Color.secondary)
                                 Text(slot.title).lineLimit(1)
                                     .foregroundStyle(slot.valid ? Color.white : Color.secondary)
@@ -32,27 +32,31 @@ struct SalvoView: View {
                                 if slot.valid {
                                     let n = slot.changes(from: router.matrix.routes).count
                                     Text(n == 0 ? "Matches" : "\(n) different")
-                                        .font(.caption).foregroundStyle(n == 0 ? InTheme.green : Color.secondary)
+                                        .font(.caption2).foregroundStyle(n == 0 ? InTheme.green : Color.secondary)
                                 } else {
                                     Image(systemName: "plus.circle").foregroundStyle(InTheme.green)
                                 }
                                 Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-                            }.frame(minHeight: 36).contentShape(Rectangle())
+                            }.frame(minHeight: 28).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
                 } header: {
-                    Text(router.mode == .demo ? "Demo • KUMO 1616" : (router.current?.displayName ?? router.address))
+                    Text(router.mode == .demo ? "Demo • KUMO 1616" : (router.current?.displayName ?? router.address)).font(.caption2)
                 } footer: {
-                    Text("Select a slot to review its routes or save the current routing. Only Recall changes live outputs.")
+                    Text("Select a slot to review its routes or save the current routing. Only Recall changes live outputs.").font(.caption2)
                 }
             }
+            .compactSalvoList()
             .navigationTitle("Salvos").navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Salvos").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { router.loadSalvos() } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel("Refresh salvos").disabled(router.salvoBusy || router.mode == .demo)
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.font(.footnote.weight(.semibold)) }
             }
             .navigationDestination(item: $selected) { id in
                 if let slot = router.salvos.first(where: { $0.id == id }) {
@@ -76,6 +80,7 @@ struct SalvoView: View {
 private struct SalvoEditor: View {
     @ObservedObject var router: RouterStore
     let slot: Salvo
+    @Environment(\.dismiss) private var dismiss
     @State private var pending: SalvoAction?
     @State private var draft = ""
     @State private var reviewed: [OutputState] = []
@@ -107,16 +112,15 @@ private struct SalvoEditor: View {
                         }
                     }
                 }
-                if let problem { Text(problem).foregroundStyle(.orange) }
             } header: {
-                Text(slot.title)
+                Text(slot.title).font(.caption2)
             } footer: {
                 if slot.valid && blocked {
-                    Text("A destination that would change is locked. Recall is disabled.")
+                    Text("A destination that would change is locked. Recall is disabled.").font(.caption2)
                 } else if slot.valid && differences.isEmpty {
-                    Text("Current routing matches this salvo.")
+                    Text("Current routing matches this salvo.").font(.caption2)
                 } else {
-                    Text("Save captures all \(matrix.outputs.count) current outputs, including unchanged and locked routes.")
+                    Text("Save captures all \(matrix.outputs.count) current outputs, including unchanged and locked routes.").font(.caption2)
                 }
             }
             if slot.valid {
@@ -125,31 +129,61 @@ private struct SalvoEditor: View {
                     ForEach(differences, id: \.self) { i in
                         row(i, target: slot.sources[i], compare: true)
                     }
-                } header: { Text("Recall changes • \(differences.count)") }
+                } header: { Text("Recall changes • \(differences.count)").font(.caption2) }
                 if slot.sources.prefix(matrix.outputs.count).contains(0) {
                     Text("This is a partial salvo. Outputs marked “Not assigned” should keep their current source.")
                         .font(.footnote).foregroundStyle(.orange)
                 }
             }
-            Section(slot.valid ? "Stored routes" : "Current routes") {
+            Section {
                 ForEach(matrix.outputs.indices, id: \.self) { i in
                     row(i, target: slot.valid ? slot.sources[i] : matrix.routes[i].source, compare: false)
                 }
+            } header: { Text(slot.valid ? "Stored routes" : "Current routes").font(.caption2) }
+        }
+        .compactSalvoList()
+        .navigationTitle("Salvo \(slot.id)").navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button { dismiss() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text("Salvos")
+                    }.font(.footnote)
+                }.disabled(router.sending)
+            }
+            ToolbarItem(placement: .principal) {
+                Text("Salvo \(slot.id)").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
             }
         }
-        .navigationTitle("Salvo \(slot.id)").navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(router.sending)
-        .alert(title, isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-               presenting: pending) { action in
-            if action.needsName {
-                TextField("Salvo name", text: $draft).autocorrectionDisabled()
-            }
-            Button("Cancel", role: .cancel) {}
-            Button(action.rawValue, role: action == .delete || (action == .save && slot.valid) ? .destructive : nil) {
-                confirm(action)
-            }
-        } message: { action in
-            Text(explanation(action))
+        .sheet(item: $pending) { action in
+            NavigationStack {
+                Form {
+                    Section {
+                        Text(explanation(action))
+                        if action.needsName {
+                            TextField("Salvo name", text: $draft).autocorrectionDisabled()
+                        }
+                        if let problem { Text(problem).foregroundStyle(.orange) }
+                    }
+                    Section {
+                        Button(action.rawValue, role: action == .delete || (action == .save && slot.valid) ? .destructive : nil) {
+                            confirm(action)
+                        }
+                    }
+                }
+                .compactSalvoList()
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title).font(.subheadline.weight(.semibold))
+                    }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { pending = nil }.font(.footnote)
+                    }
+                }
+            }.presentationDetents([.medium, .large]).preferredColorScheme(.dark)
         }
     }
 
@@ -180,14 +214,15 @@ private struct SalvoEditor: View {
             if action.needsName {
                 _ = try slot.revision(action, name: draft, routes: reviewed, bank: router.salvos)
             }
+            pending = nil
             router.performSalvo(action, slot: slot, name: draft, reviewed: reviewed)
         } catch { problem = error.localizedDescription }
     }
 
     private func row(_ index: Int, target: Int, compare: Bool) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(index + 1)  \(matrix.outputs[index])").font(.body.weight(.medium))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(index + 1)  \(matrix.outputs[index])").font(.footnote.weight(.medium))
                 HStack(spacing: 6) {
                     if compare {
                         Text(matrix.input(matrix.routes[index].source)).foregroundStyle(.secondary)
@@ -195,10 +230,18 @@ private struct SalvoEditor: View {
                     }
                     Text(target == 0 ? "Not assigned" : matrix.input(target))
                         .foregroundStyle(InTheme.wire(target))
-                }.font(.subheadline)
+                }.font(.caption2)
             }
             Spacer()
             if matrix.routes[index].locked { Image(systemName: "lock.fill").foregroundStyle(InTheme.yellow) }
         }
+    }
+}
+
+private extension View {
+    func compactSalvoList() -> some View {
+        font(.footnote)
+            .listSectionSpacing(.compact)
+            .environment(\.defaultMinListRowHeight, 44)
     }
 }

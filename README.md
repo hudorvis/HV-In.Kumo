@@ -1,4 +1,4 @@
-# In.Kumo v26.12.20.07
+# In.Kumo v26.12.20.08
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 
@@ -72,7 +72,9 @@ Open `InKumo.xcodeproj`, select the shared **InKumo** scheme and choose a simula
 
 Run `bash Tests/check.sh` on a Mac with Xcode selected to test the Swift client against an in-memory URLProtocol stub. It covers recent and saved addresses, destination lists, product identification, matrix loading, label parsing, 1-based addressing, locks, changed outputs, successful writes and mismatched readback. Salvo checks cover all four operations, stale presets, partial assignments, locked outputs and failed verification.
 
-The GitHub Actions workflow runs the Swift tests and builds for the iOS simulator. Codemagic uses the **In.Kumo** workflow, the **In.Sync** Apple integration and an App Store distribution profile for the new identifier. It produces a signed IPA when provisioned. The workflow uploads the IPA to App Store Connect for internal TestFlight testing. It does not submit a build for external beta review or public release. No third-party packages, subscription, trial or purchasing flow are included.
+The GitHub Actions workflow runs the Swift tests and builds for the iOS simulator. Codemagic uses the **In.Kumo** workflow, the **In.Sync** Apple integration and an App Store distribution profile for the new identifier. It produces a signed IPA when provisioned. The workflow uploads the IPA to App Store Connect for internal TestFlight testing. It does not submit a build for external beta review or public release. No third-party packages are required.
+
+The trial product ID is `In.Kumo.Trial`, stored under `InKumoTrialProductID` in `InKumo/Info.plist`. StoreKit purchases and trial enforcement are not implemented in this revision.
 
 ### First TestFlight build
 

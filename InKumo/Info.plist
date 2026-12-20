@@ -20,6 +20,8 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>InKumoTrialProductID</key>
+    <string>In.Kumo.Trial</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSBonjourServices</key>

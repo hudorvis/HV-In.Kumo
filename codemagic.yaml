@@ -19,12 +19,12 @@ workflows:
       - name: Confirm In.Kumo source revision
         script: |
           set -e
-          echo "Expected revision: In.Kumo v26.12.20.07"
+          echo "Expected revision: In.Kumo v26.12.20.08"
           test -f "$CM_BUILD_DIR/InKumo/ContentView.swift"
           test -f "$CM_BUILD_DIR/InKumo/PrivacyInfo.xcprivacy"
           test -d "$CM_BUILD_DIR/InKumo.xcodeproj"
           grep -q "au.h-v.in.kumo" "$CM_BUILD_DIR/InKumo.xcodeproj/project.pbxproj"
-          grep -Fq 'v26.12.20.07' "$CM_BUILD_DIR/InKumo/SettingsView.swift"
+          grep -Fq 'v26.12.20.08' "$CM_BUILD_DIR/InKumo/SettingsView.swift"
           xcodebuild -version
           echo "In.Kumo source revision confirmed."
       - name: Test KUMO routing

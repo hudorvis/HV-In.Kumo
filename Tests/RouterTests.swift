@@ -113,7 +113,24 @@ final class FakeKumo: URLProtocol {
 
 @main
 struct Checks {
+    @MainActor
+    static func checkDisconnected() {
+        let store = RouterStore()
+        precondition(store.mode == .offline && store.current == nil && !store.enabled)
+        precondition(store.matrix == Matrix.numbered() && store.salvos.isEmpty)
+        store.pick(4, input: true)
+        store.pick(1, input: false)
+        store.take()
+        store.editChannel(ChannelID(input: false, number: 1))
+        store.loadSalvos()
+        precondition(!store.hasSelection && store.proposed == nil && !store.sending)
+        precondition(store.editingChannel == nil && !store.salvoBusy && store.salvos.isEmpty)
+        store.disconnect()
+        precondition(store.matrix == Matrix.numbered())
+    }
+
     static func main() async throws {
+        await checkDisconnected()
         for value in ["", "255.0.0.300", "router.local/path", "user@host.local", "1.2.3.4?set"] {
             precondition((try? Endpoint(value)) == nil)
         }
@@ -130,12 +147,17 @@ struct Checks {
         precondition(book.saved.count == 1 && book.saved.first?.name == "Renamed")
         book.persist(defaults)
         precondition(RouterBook.restore(defaults) == book)
-        var demo = Matrix.demo
-        precondition(demo.destinations(for: 9) == ["Program", "Recorder 1", "Stream"])
-        precondition(demo.destinations(for: 13).isEmpty)
-        demo.routes[1].source = 4
-        precondition(demo.destinations(for: 4) == ["Preview", "Vision Mixer"])
-        precondition(demo.destinations(for: 10).isEmpty)
+        let initial = Matrix.numbered()
+        precondition(initial.inputs == (1...16).map { "Source \($0)" })
+        precondition(initial.outputs == (1...16).map { "Destination \($0)" })
+        precondition(initial.routes.allSatisfy { $0.source == 0 && !$0.locked })
+        precondition(initial.channelLabels.isEmpty && initial.destinations(for: 1).isEmpty)
+        var panel = Matrix.numbered(sources: 32, destinations: 4)
+        precondition(panel.inputs.last == "Source 32" && panel.outputs.last == "Destination 4")
+        panel.routes[1].source = 4
+        panel.routes[3].source = 4
+        precondition(panel.destinations(for: 4) == ["Destination 2", "Destination 4"])
+        precondition(panel.destinations(for: 10).isEmpty)
         let endpoint = try Endpoint("192.168.1.42")
         let url = endpoint.config("XPT_Destination2_Status", value: 4)
         precondition(url.absoluteString == "http://192.168.1.42/config?action=set&configid=0&paramid=eParamID_XPT_Destination2_Status&value=4")
@@ -147,6 +169,7 @@ struct Checks {
         precondition(FakeKumo.writes == 0)
         let matrix = try await router.load(password: "")
         precondition(matrix.outputs.count == 4 && matrix.inputs.count == 16 && matrix.input(4) == "Fly Cam")
+        precondition(matrix.input(1) == "Source 1" && matrix.outputs.last == "Destination 4")
         precondition(matrix.routes[0].locked && matrix.count(1) == 4)
         var selection = Selection()
         selection.selectSource(4)
@@ -226,7 +249,7 @@ struct Checks {
         precondition(empty == Salvo.blank(8) && FakeKumo.second == 4 && FakeKumo.salvoWrites == 4)
         precondition(FakeKumo.recalls == 1 && FakeKumo.writes == 2)
         try await checkChannels(router, matrix)
-        print("Passed routing, highlight, salvo, label, lock, stale state and verification checks")
+        print("Passed disconnected startup, routing, highlight, salvo, label, lock, stale state and verification checks")
     }
 
     static func checkChannels(_ router: KumoClient, _ matrix: Matrix) async throws {

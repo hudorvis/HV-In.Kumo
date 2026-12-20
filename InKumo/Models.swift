@@ -18,14 +18,13 @@ struct Matrix: Equatable, Sendable {
         routes.indices.compactMap { routes[$0].source == source ? outputs[$0] : nil }
     }
 
-    static let demo = Matrix(model: "KUMO 1616",
-        inputs: ["Camera 1", "Camera 2", "Camera 3", "FlyCam", "Steadicam", "EVS A", "EVS B", "Media Player",
-                 "ATEM PGM", "ATEM PVW", "Clean Feed", "Graphics", "Remote 1", "Remote 2", "Test Bars", "Black"],
-        outputs: ["Program", "Preview", "Director", "Vision Mixer", "Replay A", "Replay B", "Multiview 1", "Multiview 2",
-                  "Recorder 1", "Recorder 2", "LED Wall", "Commentary", "Stream", "Engineering", "Return 1", "Return 2"],
-        routes: [9,10,1,4,2,5,3,6,9,11,8,1,9,15,12,7].enumerated().map {
-            OutputState(source: $0.element, locked: $0.offset == 0)
-        })
+    // Numbered placeholders describe a panel, never a live route.
+    static func numbered(sources: Int = 16, destinations: Int = 16) -> Matrix {
+        Matrix(model: "",
+               inputs: (0..<sources).map { "Source \($0 + 1)" },
+               outputs: (0..<destinations).map { "Destination \($0 + 1)" },
+               routes: Array(repeating: OutputState(source: 0, locked: false), count: destinations))
+    }
 }
 
 struct Patch: Equatable, Sendable {
@@ -142,7 +141,6 @@ struct ChannelLabel: Equatable, Sendable {
 
 extension Matrix {
     func label(for channel: ChannelID) -> ChannelLabel {
-        // In demo mode the original names occupy line one.
         channelLabels[channel] ?? ChannelLabel(name: (channel.input ? inputs : outputs)[channel.number - 1], description: "")
     }
 

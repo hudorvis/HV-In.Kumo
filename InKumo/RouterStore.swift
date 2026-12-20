@@ -2,9 +2,9 @@ import SwiftUI
 
 @MainActor
 final class RouterStore: ObservableObject {
-    enum Mode: Equatable { case demo, loading, live, offline, paused }
-    @Published private(set) var mode: Mode = .demo
-    @Published private(set) var matrix = Matrix.demo
+    enum Mode: Equatable { case loading, live, offline, paused }
+    @Published private(set) var mode: Mode = .offline
+    @Published private(set) var matrix = Matrix.numbered()
     @Published private(set) var selection = Selection()
     @Published private(set) var sending = false
     @Published private(set) var notice: String?
@@ -12,7 +12,7 @@ final class RouterStore: ObservableObject {
     @Published private(set) var book = RouterBook.restore()
     @Published private(set) var current: RouterProfile?
     @Published var warning: String?
-    @Published private(set) var salvos = Salvo.demoBank()
+    @Published private(set) var salvos: [Salvo] = []
     @Published private(set) var salvoMessage: String?
     @Published private(set) var salvoBusy = false
     @Published private(set) var salvoError: String?
@@ -24,12 +24,11 @@ final class RouterStore: ObservableObject {
     private var task: Task<Void, Never>?
     private var generation = 0
 
-    var enabled: Bool { (mode == .demo || mode == .live) && !sending }
+    var enabled: Bool { mode == .live && !sending }
     var proposed: Patch? { enabled ? selection.proposed(on: matrix) : nil }
     var hasSelection: Bool { selection.source != nil || selection.destination != nil }
     var status: String {
         switch mode {
-        case .demo: return "Demo"
         case .live: return "Connected"
         case .loading: return "Syncing"
         case .offline: return "Disconnected"
@@ -65,19 +64,14 @@ final class RouterStore: ObservableObject {
         return generation
     }
 
-    func demo() {
-        stop()
-        client = nil
-        mode = .demo
-        matrix = .demo
-        salvos = Salvo.demoBank()
-        address = ""
-        current = nil
-    }
-
     func disconnect() {
         stop()
         client = nil
+        current = nil
+        address = ""
+        salvos = []
+        clearSalvoFeedback()
+        matrix = .numbered(sources: matrix.inputs.count, destinations: matrix.outputs.count)
         mode = .offline
     }
 
@@ -166,12 +160,6 @@ final class RouterStore: ObservableObject {
         guard let patch = proposed else { return }
         let index = patch.destination - 1
         let summary = "\(matrix.input(patch.source)) → \(matrix.outputs[index])"
-        if mode == .demo {
-            matrix.routes[index].source = patch.source
-            clear()
-            notice = "Demo • " + summary
-            return
-        }
         guard let device = client, mode == .live else { return }
         generation += 1
         let id = generation
@@ -248,19 +236,6 @@ extension RouterStore {
     func performSalvo(_ action: SalvoAction, slot: Salvo, name: String, reviewed: [OutputState]) {
         guard enabled, !salvoBusy, salvos.contains(slot) else { return }
         clearSalvoFeedback()
-        if mode == .demo {
-            do {
-                if action == .recall {
-                    try slot.validateRecall(matrix.routes, inputs: matrix.inputs.count)
-                    for i in slot.changes(from: matrix.routes) { matrix.routes[i].source = slot.sources[i] }
-                } else {
-                    let next = try slot.revision(action, name: name, routes: reviewed, bank: salvos)
-                    salvos[slot.id - 1] = next
-                }
-                salvoMessage = "Demo • " + resultText(action, slot.id)
-            } catch { salvoError = error.localizedDescription }
-            return
-        }
         guard let device = client else { return }
         generation += 1
         let id = generation
@@ -319,10 +294,6 @@ extension RouterStore {
     func readChannel(_ channel: ChannelID) async throws -> ChannelSettings {
         guard editingChannel == channel, enabled else { throw CancellationError() }
         channelProblem = nil
-        if mode == .demo {
-            return ChannelSettings(label: matrix.label(for: channel),
-                                   output: channel.input ? nil : matrix.routes[channel.number - 1])
-        }
         guard let client else { throw CancellationError() }
         let id = generation
         let result = try await client.channelSettings(channel)
@@ -334,14 +305,6 @@ extension RouterStore {
 
     func saveChannel(_ channel: ChannelID, original: ChannelSettings, text: ChannelLabel, locked: Bool) {
         guard enabled, editingChannel == channel, text.valid else { return }
-        if mode == .demo {
-            var state = original.output
-            state?.locked = locked
-            apply(ChannelSettings(label: text, output: state), to: channel)
-            editingChannel = nil
-            notice = "Demo • \(channel.title) saved"
-            return
-        }
         guard let device = client else { return }
         generation += 1
         let id = generation

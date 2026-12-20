@@ -35,21 +35,6 @@ struct Salvo: Identifiable, Equatable, Sendable {
         Salvo(id: id, name: "Salvo \(id)", valid: false, sources: Array(repeating: 0, count: 64))
     }
 
-    static func demoBank() -> [Salvo] {
-        let studio = Matrix.demo.routes.map(\.source)
-        var rehearsal = studio
-        rehearsal[1] = 4
-        rehearsal[2] = 2
-        rehearsal[10] = 12
-        var replay = studio
-        replay[1] = 6
-        replay[8] = 7
-        return [("Studio", studio), ("Rehearsal", rehearsal), ("Replay", replay)].enumerated().map {
-            Salvo(id: $0.offset + 1, name: $0.element.0, valid: true,
-                  sources: $0.element.1 + Array(repeating: 0, count: 64 - studio.count))
-        } + (4...8).map { blank($0) }
-    }
-
     static func parse(_ data: Data, slot: Int) throws -> Salvo {
         var obj = try JSONSerialization.jsonObject(with: data)
         if let wrapper = obj as? [String: Any], let value = wrapper["value"] { obj = value }

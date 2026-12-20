@@ -14,10 +14,20 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 header
                 Divider()
-                if router.mode == .live || router.mode == .demo {
+                if router.mode == .live || router.mode == .offline {
                     PatchBay(router: router, tinted: tinted)
                     Divider()
-                    TakeBar(router: router)
+                    if router.mode == .live {
+                        TakeBar(router: router)
+                    } else {
+                        Button(action: openRouters) {
+                            Label("Connect to Kumo", systemImage: "network")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(InTheme.green)
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
                 } else {
                     Spacer()
                     if router.mode == .loading {
@@ -46,7 +56,7 @@ struct ContentView: View {
             SalvoView(router: router).presentationDragIndicator(.visible)
         }
         .onChange(of: router.mode) { _, mode in
-            if mode != .live && mode != .demo { showSalvos = false }
+            if mode != .live { showSalvos = false }
         }
         .alert("In.Kumo", isPresented: Binding(get: { router.warning != nil && !settings && !showSalvos },
                                                set: { if !$0 { router.warning = nil } })) {
@@ -65,7 +75,6 @@ struct ContentView: View {
     }
 
     private var routerName: String {
-        if router.mode == .demo { return router.matrix.model }
         return router.current?.displayName ?? "Choose router"
     }
 

@@ -55,7 +55,7 @@ struct PatchBay: View {
                 let destinations = input ? matrix.destinations(for: id) : []
                 let current = input ? destinations.count : state.source
                 let all = destinations.isEmpty ? "Unrouted" : destinations.joined(separator: " · ")
-                let subtitle = input ? all : matrix.input(current)
+                let subtitle = router.mode == .live ? (input ? all : matrix.input(current)) : ""
                 let picked = (input ? highlighted : selection.destination) == id
                 let linked = !input && selection.destination == nil && selection.source == state.source
                 let channel = ChannelID(input: input, number: id)
@@ -64,7 +64,7 @@ struct PatchBay: View {
                         colour: InTheme.wire(state.source), connected: current != 0,
                         picked: picked, linked: linked, locked: state.locked,
                         tinted: tinted, wide: wide, height: pitch)
-                    .gesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: 10)
+                    .gesture(LongPressGesture(minimumDuration: 2, maximumDistance: 10)
                         .exclusively(before: TapGesture())
                         .onEnded { event in
                             switch event {
@@ -74,6 +74,7 @@ struct PatchBay: View {
                         })
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(router.mode == .live ? "Hold for two seconds to edit channel settings" : "Connect a router to use this channel")
                     .accessibilityAction { router.pick(id, input: input) }
                     .accessibilityAction(named: "Edit channel") { router.editChannel(channel) }
                     .disabled(!router.enabled)
@@ -132,7 +133,10 @@ private struct PortRow: View {
             Text(String(format: "%02d", number))
                 .font(.system(size: wide ? 13 : 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.62))
-            if wide {
+            if detail.isEmpty {
+                name
+                Spacer(minLength: 0)
+            } else if wide {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         name.fixedSize()

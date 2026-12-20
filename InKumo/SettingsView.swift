@@ -51,9 +51,8 @@ struct SettingsView: View {
                     if router.mode == .live || router.mode == .loading {
                         Button("Disconnect", role: .destructive) { router.disconnect(); dismiss() }
                     }
-                    Button(router.mode == .demo ? "Reset demo" : "Open demo") { router.demo(); dismiss() }
                 }.disabled(router.sending)
-                Section { LabeledContent("In.Kumo", value: "v26.12.20.05").font(.caption) }
+                Section { LabeledContent("In.Kumo", value: "v26.12.20.06").font(.caption) }
             }
             .font(.footnote)
             .listSectionSpacing(.compact)

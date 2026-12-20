@@ -29,7 +29,7 @@ struct ChannelEditor: View {
                         field("Name", $draft.name)
                         field("Description", $draft.description)
                     } header: {
-                        Text(router.mode == .demo ? "Demo" : (router.current?.displayName ?? router.address))
+                        Text(router.current?.displayName ?? router.address)
                             .font(.caption2)
                     } footer: {
                         if !draft.valid { Text("Use one line per field.").font(.caption2) }

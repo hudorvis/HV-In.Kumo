@@ -41,7 +41,7 @@ struct SalvoView: View {
                         }.buttonStyle(.plain)
                     }
                 } header: {
-                    Text(router.mode == .demo ? "Demo • KUMO 1616" : (router.current?.displayName ?? router.address)).font(.caption2)
+                    Text(router.current?.displayName ?? router.address).font(.caption2)
                 } footer: {
                     Text("Select a slot to review its routes or save the current routing. Only Recall changes live outputs.").font(.caption2)
                 }
@@ -54,7 +54,7 @@ struct SalvoView: View {
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     Button { router.loadSalvos() } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Refresh salvos").disabled(router.salvoBusy || router.mode == .demo)
+                        .accessibilityLabel("Refresh salvos").disabled(router.salvoBusy)
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.font(.footnote.weight(.semibold)) }
             }
@@ -193,7 +193,7 @@ private struct SalvoEditor: View {
     }
 
     private func explanation(_ action: SalvoAction) -> String {
-        let target = router.mode == .demo ? "Demo" : (router.current?.displayName ?? router.address)
+        let target = router.current?.displayName ?? router.address
         switch action {
         case .recall: return "\(target) • \(slot.title)\n\(slot.changes(from: reviewed).count) outputs differ. Recall switches the router now."
         case .save: return "\(target) • Store all \(reviewed.count) current routes in slot \(slot.id)." + (slot.valid ? " This replaces \(slot.title)." : "")

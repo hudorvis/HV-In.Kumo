@@ -5,6 +5,5 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node Tests/demo.cjs
       - run: bash Tests/check.sh
       - run: xcodebuild -project InKumo.xcodeproj -scheme InKumo -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

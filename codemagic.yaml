@@ -1,0 +1,76 @@
+workflows:
+  in-kumo:
+    name: In.Kumo
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    integrations:
+      # Reuse the existing Codemagic Apple Developer Portal/App Store Connect API-key integration created for In.Sync.
+      app_store_connect: In.Sync
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: au.h-v.in.kumo
+      vars:
+        BUNDLE_ID: "au.h-v.in.kumo"
+        XCODE_PROJECT: "InKumo.xcodeproj"
+        XCODE_SCHEME: "InKumo"
+      xcode: "latest"
+    scripts:
+      - name: Confirm In.Kumo source revision
+        script: |
+          set -e
+          echo "Expected revision: In.Kumo v26.12.20.04"
+          test -f "$CM_BUILD_DIR/InKumo/ContentView.swift"
+          test -f "$CM_BUILD_DIR/InKumo/PrivacyInfo.xcprivacy"
+          test -d "$CM_BUILD_DIR/InKumo.xcodeproj"
+          grep -q "au.h-v.in.kumo" "$CM_BUILD_DIR/InKumo.xcodeproj/project.pbxproj"
+          grep -Fq 'v26.12.20.04' "$CM_BUILD_DIR/InKumo/SettingsView.swift"
+          xcodebuild -version
+          echo "In.Kumo source revision confirmed."
+      - name: Test KUMO routing
+        script: bash Tests/check.sh
+      - name: Apply Apple signing files
+        script: xcode-project use-profiles
+      - name: Assign Codemagic build number
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          SOURCE_BUILD="$(agvtool what-version -terse)"
+          # The source build is the start of the new numbering range. Add the
+          # Codemagic sequence so retries use a fresh number in that range.
+          agvtool new-version -all "$((SOURCE_BUILD + BUILD_NUMBER))"
+      - name: Build signed In.Kumo IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+      - name: Validate exported In.Kumo IPA
+        script: |
+          set -e
+          IPA_PATH=$(find "$CM_BUILD_DIR/build/ios/ipa" -name '*.ipa' -print -quit)
+          test -n "$IPA_PATH"
+          rm -rf /tmp/inkumo_ipa_check
+          mkdir -p /tmp/inkumo_ipa_check
+          unzip -q "$IPA_PATH" -d /tmp/inkumo_ipa_check
+          APP_PATH=$(find /tmp/inkumo_ipa_check/Payload -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP_PATH"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")
+          test "$BUNDLE_ID" = "au.h-v.in.kumo"
+          test -n "$EXECUTABLE"
+          test -f "$APP_PATH/$EXECUTABLE"
+          echo "Bundle identifier: $BUNDLE_ID"
+          echo "Bundle executable: $EXECUTABLE"
+          echo "IPA preflight validation passed."
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.app
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    # Upload for selection by internal testers in App Store Connect.
+    # Do not request external beta review or submit for public release.
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false

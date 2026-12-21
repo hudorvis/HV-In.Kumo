@@ -11,7 +11,17 @@ jobs:
       - name: Check the first-launch and expired screens without App Store prices
         timeout-minutes: 12
         run: bash Tests/storekit.sh -only-testing:InKumoUITests
+  purchases:
+    # Apple FB22237318 affects loading local catalogues on iOS 26.5.
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
       - name: Test purchases in a local StoreKit session
-        if: success() || failure()
-        timeout-minutes: 10
-        run: bash Tests/storekit.sh -only-testing:InKumoStoreTests
+        timeout-minutes: 13
+        run: |
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          bash Tests/storekit.sh -only-testing:InKumoStoreTests

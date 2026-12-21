@@ -53,7 +53,7 @@ struct SettingsView: View {
                     }
                 }.disabled(router.sending)
                 AccessSection()
-                Section { LabeledContent("In.Kumo", value: "v26.12.21.02").font(.caption) }
+                Section { LabeledContent("In.Kumo", value: "v26.12.21.03").font(.caption) }
             }
             .font(.footnote)
             .listSectionSpacing(.compact)

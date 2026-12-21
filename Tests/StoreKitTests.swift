@@ -14,7 +14,9 @@ final class StoreKitTests: XCTestCase {
         defer { session.clearTransactions() }
         let store = PurchaseStore()
         await store.retry()
-        XCTAssertTrue(store.options.canPurchase)
+        guard store.fullProduct?.price == Decimal(string: "9.99"), store.trialProduct?.price == 0 else {
+            return XCTFail("The simulator did not load the local test prices. Check the StoreKit test runtime.")
+        }
         print("Starting full purchase without trial")
         await store.purchase(trial: false)
         XCTAssertEqual(store.status, .unlocked, store.message ?? "")

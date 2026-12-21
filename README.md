@@ -1,4 +1,4 @@
-# In.Kumo v26.12.21.02
+# In.Kumo v26.12.21.03
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 
@@ -18,7 +18,7 @@ To show the one-off price before trial activation, the free trial requires both 
 ### Testing purchases
 
 - Run `bash Tests/check.sh` on macOS for the router and access policy tests, including the exact trial boundary.
-- Run `bash Tests/storekit.sh` with an iPhone simulator installed for the missing-price UI, StoreKit purchase, relaunch, upgrade, restore and refund tests. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
+- Run `bash Tests/storekit.sh` with an iPhone simulator installed for the missing-price UI, StoreKit purchase, relaunch, upgrade, restore and refund tests. Use an iOS 26.1 or 18.5 simulator for transaction tests. A [StoreKit test issue](https://developer.apple.com/forums/thread/826971) can prevent the iOS 26.5 simulator from loading the local catalogue. The UI tests run independently. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
 - In TestFlight, check a fresh account, trial start, relaunch, paid upgrade, purchase cancellation, and restoration with the same Apple Account. Verify access on the control LAN. Test the destination locks and channel labels off air before operational use. Avoid letting a trial end during a live show.
 
 ## Channel settings and locks

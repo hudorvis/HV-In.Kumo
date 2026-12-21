@@ -7,4 +7,4 @@ r=json.load(sys.stdin)["devices"]
 print(next(d["udid"] for runtime in sorted(r,reverse=True) if ".iOS-" in runtime for d in r[runtime] if d["name"].startswith("iPhone")))')"
 xcodebuild test -project InKumo.xcodeproj -scheme InKumo -configuration Debug \
   -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
-  -only-testing:InKumoStoreTests
+  -only-testing:InKumoStoreTests -only-testing:InKumoUITests

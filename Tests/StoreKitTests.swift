@@ -5,6 +5,27 @@ import XCTest
 
 final class StoreKitTests: XCTestCase {
     @MainActor
+    func testPurchaseWithoutTrialAndRestoreWithoutPrices() async throws {
+        let config = try XCTUnwrap(Bundle(for: StoreKitTests.self).url(forResource: "InKumo", withExtension: "storekit"))
+        let session = try SKTestSession(contentsOf: config)
+        session.resetToDefaultState()
+        session.disableDialogs = true
+        session.clearTransactions()
+        defer { session.clearTransactions() }
+        let store = PurchaseStore()
+        await store.retry()
+        XCTAssertTrue(store.options.canPurchase)
+        await store.purchase(trial: false)
+        XCTAssertEqual(store.status, .unlocked, store.message ?? "")
+        let reopened = PurchaseStore()
+        await reopened.refresh()
+        XCTAssertEqual(reopened.status, .unlocked)
+        XCTAssertNil(reopened.fullProduct)
+        await reopened.restore()
+        XCTAssertEqual(reopened.message, "Full access restored.")
+    }
+
+    @MainActor
     func testTrialPurchaseReopenUpgradeAndRefund() async throws {
         let config = try XCTUnwrap(Bundle(for: StoreKitTests.self).url(forResource: "InKumo", withExtension: "storekit"))
         let session = try SKTestSession(contentsOf: config)
@@ -13,11 +34,17 @@ final class StoreKitTests: XCTestCase {
         session.clearTransactions()
         defer { session.clearTransactions() }
 
+        let raw = try await Product.products(for: ["In.Kumo.Trial", "In.Kumo.Full"])
+        let catalogue = raw.map { "\($0.id) \($0.type) \($0.price) \($0.displayPrice)" }.joined(separator: ", ")
+        print("Local StoreKit products: \(catalogue)")
         let store = PurchaseStore()
         await store.refresh()
-        await store.loadProducts()
+        // A missing catalogue must never start a paid transaction on retry.
+        XCTAssertNil(store.fullProduct)
+        await store.retry()
+        XCTAssertTrue(session.allTransactions().isEmpty)
         XCTAssertEqual(store.status, .ready)
-        XCTAssertEqual(store.trialProduct?.id, "In.Kumo.Trial")
+        XCTAssertEqual(store.trialProduct?.id, "In.Kumo.Trial", catalogue)
         XCTAssertEqual(store.fullProduct?.id, "In.Kumo.Full")
         guard store.options.canStart else { return XCTFail("Expected a free trial and a paid unlock in the local catalogue") }
         await store.purchase(trial: true)
@@ -29,6 +56,7 @@ final class StoreKitTests: XCTestCase {
         let reopen = PurchaseStore()
         await reopen.refresh()
         XCTAssertEqual(reopen.status.trialEnd, originalEnd)
+        XCTAssertNil(reopen.fullProduct)
         await reopen.loadProducts()
         await reopen.purchase(trial: false)
         XCTAssertEqual(reopen.status, .unlocked, reopen.message ?? "")

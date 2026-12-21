@@ -3,7 +3,7 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "0.00",
+      "displayPrice": "0",
       "familyShareable": false,
       "internalID": "7315800001",
       "localizations": [

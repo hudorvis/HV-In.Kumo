@@ -35,6 +35,7 @@ struct AccessView: View {
         .onChange(of: phase) { _, next in
             guard next == .active else { return }
             store.checkDeadline()
+            guard !store.busy else { return }
             Task {
                 await store.refresh()
                 if store.options.needsRetry && !store.loadingPrices && !store.busy {
@@ -52,7 +53,7 @@ private struct UnlockView: View {
         switch store.status {
         case .expired: return "Your 14-Day Trial Has Ended"
         case .unverified: return "Verify Your Purchase"
-        default: return "14 Days of Full Access"
+        default: return "Try In.Kumo free for 14 days"
         }
     }
 
@@ -60,7 +61,17 @@ private struct UnlockView: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 24) {
-                    BrandLogo().scaleEffect(1.35).padding(.vertical, 12)
+                    VStack(spacing: 7) {
+                        HStack(spacing: 0) {
+                            Text("In").fontWeight(.medium)
+                            Text(".").fontWeight(.bold).foregroundStyle(InTheme.yellow)
+                            Text("Kumo").fontWeight(.light)
+                        }
+                        .font(.system(.largeTitle, design: .rounded))
+                        Capsule().fill(InTheme.accent).frame(width: 56, height: 2)
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("In.Kumo")
+                    .padding(.vertical, 8)
                     VStack(spacing: 10) {
                         Text(heading).font(.system(.title2, design: .rounded).weight(.semibold))
                             .foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
@@ -70,13 +81,13 @@ private struct UnlockView: View {
                         case .unverified:
                             Text("Restore your purchases to check your access with Apple.")
                         default:
-                            Text("Try all In.Kumo features free for 14 days. When the trial ends, routing, channel editing and Salvos require a one-off purchase.")
+                            Text("Control your router, edit channels and use Salvos free for 14 days. Purchase once to keep using In.Kumo after the trial.")
                         }
                         Text("No subscription. No automatic charge.")
                             .fontWeight(.medium).foregroundStyle(InTheme.yellow)
                     }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     PurchaseControls()
                 }
                 .multilineTextAlignment(.center)
@@ -91,52 +102,66 @@ private struct UnlockView: View {
 private struct PurchaseControls: View {
     @EnvironmentObject private var store: PurchaseStore
 
+    private var offersTrial: Bool { store.status == .ready }
+
     var body: some View {
-        VStack(spacing: 8) {
-            if AppStore.canMakePayments {
-                if store.status == .ready {
-                    Button { Task { await store.purchase(trial: true) } } label: {
-                        Text("Start Free Trial")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .foregroundStyle(.black)
-                            .background(InTheme.accent, in: Capsule())
+        VStack(spacing: 6) {
+            if offersTrial {
+                purchaseButton("Start Free Trial", trial: true)
+            }
+            purchaseButton(store.fullProduct.map { "Purchase App · \($0.displayPrice)" } ?? "Purchase App",
+                           trial: false)
+            Button { Task { await store.restore() } } label: {
+                Text("Restore Purchases").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            Button { Task { await store.retry() } } label: {
+                Text("Retry App Store").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            VStack(spacing: 8) {
+                if store.loadingPrices || store.busy { ProgressView() }
+                if !AppStore.canMakePayments {
+                    Text("Purchases are disabled on this device. You can still restore an existing purchase.")
+                } else if !store.loadingPrices {
+                    if store.fullProduct == nil {
+                        Text("The App Store hasn’t supplied a price. Tap Purchase App to check again. You’ll see the price before you buy.")
+                    } else if offersTrial && store.trialProduct == nil {
+                        Text("The free trial is unavailable. Retry the App Store or purchase full access.")
                     }
-                    .disabled(!store.options.canStart || store.loadingPrices)
-                    .opacity(store.options.canStart ? 1 : 0.55)
                 }
-                Button { Task { await store.purchase(trial: false) } } label: {
-                    Text(store.fullProduct.map { "Purchase App · \($0.displayPrice)" } ?? "Purchase App")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(.white.opacity(0.09), in: Capsule())
+                if let message = store.message {
+                    Text(message).foregroundStyle(InTheme.yellow).accessibilityAddTraits(.updatesFrequently)
                 }
-                .disabled(!store.options.canPurchase || store.loadingPrices)
-                .opacity(store.options.canPurchase ? 1 : 0.6)
-                if let full = store.fullProduct {
-                    Text("Full access costs \(full.displayPrice) once.").foregroundStyle(.secondary)
-                }
-            } else {
-                Text("Purchases are disabled on this device. You can still restore an existing purchase.")
             }
-            Button("Restore Purchases") { Task { await store.restore() } }
-                .foregroundStyle(InTheme.green).frame(minHeight: 44)
-            if store.loadingPrices || store.busy {
-                ProgressView()
-            } else if store.options.needsRetry {
-                if store.fullProduct == nil {
-                    Text("The App Store price is unavailable. Check your internet connection and retry.")
-                } else if store.status == .ready && store.trialProduct == nil {
-                    Text("The free trial is unavailable from the App Store. Please retry.")
-                }
-                Button("Retry App Store") { Task { await store.retry() } }
-                    .foregroundStyle(InTheme.green).frame(minHeight: 44)
-            }
-            if let message = store.message {
-                Text(message).foregroundStyle(InTheme.yellow).accessibilityAddTraits(.updatesFrequently)
-            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
-        .font(.footnote)
+        .font(store.status.hasAccess ? .footnote : .body)
+        .foregroundStyle(InTheme.yellow)
         .buttonStyle(.plain)
         .disabled(store.busy)
+    }
+
+    private func purchaseButton(_ title: String, trial: Bool) -> some View {
+        let primary = trial || !offersTrial || (!store.options.canStart && store.options.canPurchase)
+        return Button {
+            // A tap without a displayed offer can only refresh the catalogue.
+            let ready = trial ? store.options.canStart : store.options.canPurchase
+            Task {
+                if ready { await store.purchase(trial: trial) }
+                else { await store.retry() }
+            }
+        } label: {
+            Text(title)
+                .fontWeight(.semibold)
+                .foregroundStyle(primary ? Color.black : Color.white)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background {
+                    if primary { Capsule().fill(InTheme.accent) }
+                    else { Capsule().fill(.white.opacity(0.12)) }
+                }
+                .contentShape(Rectangle())
+        }
+        .disabled(!AppStore.canMakePayments || store.loadingPrices)
     }
 }
 

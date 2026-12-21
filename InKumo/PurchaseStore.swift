@@ -12,6 +12,15 @@ final class PurchaseStore: ObservableObject {
     private let ids: StoreIDs?
     private var refreshID = 0
     private var priceID = 0
+    #if DEBUG && targetEnvironment(simulator)
+    private var emptyStoreTest: AccessStatus? {
+        switch ProcessInfo.processInfo.environment["INKUMO_EMPTY_STORE"] {
+        case "fresh": return .ready
+        case "expired": return .expired
+        default: return nil
+        }
+    }
+    #endif
     private var clock: TrialClock
     private var evidence = AccessEvidence()
 
@@ -50,6 +59,9 @@ final class PurchaseStore: ObservableObject {
     }
 
     func refresh() async {
+        #if DEBUG && targetEnvironment(simulator)
+        if let emptyStoreTest { status = emptyStoreTest; return }
+        #endif
         guard let ids else { status = .unverified; message = "Missing App Store product identifiers."; return }
         refreshID += 1
         let request = refreshID
@@ -72,12 +84,35 @@ final class PurchaseStore: ObservableObject {
 
     func loadProducts() async {
         guard let ids else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        if emptyStoreTest != nil {
+            message = "The App Store is unavailable."
+            return
+        }
+        #endif
         priceID += 1
         let request = priceID
         loadingPrices = true
-        defer { if priceID == request { loadingPrices = false } }
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard request == priceID else { return }
+            priceID += 1
+            loadingPrices = false
+            message = "The App Store is taking too long. Please retry."
+        }
+        defer {
+            timeout.cancel()
+            if priceID == request { loadingPrices = false }
+        }
         do {
-            let products = try await Product.products(for: [ids.trial, ids.full])
+            var products = try await Product.products(for: [ids.trial, ids.full])
+            let missing = [ids.trial, ids.full].filter { id in !products.contains { $0.id == id } }
+            if !missing.isEmpty, request == priceID {
+                try await Task.sleep(for: .milliseconds(450))
+                if request == priceID, let more = try? await Product.products(for: missing) {
+                    products.append(contentsOf: more)
+                }
+            }
             guard request == priceID, !Task.isCancelled else { return }
             trialProduct = products.first { $0.id == ids.trial && $0.type == .nonConsumable && $0.price == 0 }
             fullProduct = products.first { $0.id == ids.full && $0.type == .nonConsumable && $0.price > 0 }
@@ -170,7 +205,7 @@ final class PurchaseStore: ObservableObject {
     }
 
     func retry() async {
-        guard !busy, !loadingPrices else { return }
+        guard !busy else { return }
         message = nil
         await refresh()
         if status != .unlocked { await loadProducts() }

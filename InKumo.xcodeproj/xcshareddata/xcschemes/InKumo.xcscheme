@@ -8,12 +8,18 @@
       <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000003" BuildableName="InKumoStoreTests.xctest" BlueprintName="InKumoStoreTests" ReferencedContainer="container:InKumo.xcodeproj"/>
       </BuildActionEntry>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000006" BuildableName="InKumoUITests.xctest" BlueprintName="InKumoUITests" ReferencedContainer="container:InKumo.xcodeproj"/>
+      </BuildActionEntry>
     </BuildActionEntries>
   </BuildAction>
   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
     <Testables>
       <TestableReference skipped="NO" parallelizable="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000003" BuildableName="InKumoStoreTests.xctest" BlueprintName="InKumoStoreTests" ReferencedContainer="container:InKumo.xcodeproj"/>
+      </TestableReference>
+      <TestableReference skipped="NO" parallelizable="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="E10000000000000000000006" BuildableName="InKumoUITests.xctest" BlueprintName="InKumoUITests" ReferencedContainer="container:InKumo.xcodeproj"/>
       </TestableReference>
     </Testables>
   </TestAction>

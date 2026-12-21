@@ -1,4 +1,4 @@
-# In.Kumo v26.12.20.09
+# In.Kumo v26.12.21.01
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 
@@ -13,12 +13,12 @@ In.Kumo is intended for free download. Set up both products on the In.Kumo app r
 
 The user starts a trial by confirming the free purchase with Apple. All features are available for 336 hours from the verified original purchase date. Restoring that transaction retains the original deadline. Buying the full version immediately or in **Kumo Routers** during the trial unlocks all features without a subscription. The app does not charge at expiry. Only the user can initiate the paid purchase. After expiry, purchase and restore remain available. Access checks use verified StoreKit transactions on launch, foreground and transaction updates. A local clock observation helps guard against clock rollback but never grants access by itself. In.Kumo has no entitlement server.
 
-To show the one-off price before trial activation, the free trial requires both products and a valid paid price. Missing prices can be retried. Existing verified access is evaluated independently of the product price request. Apple account access may need internet, particularly on a new installation or after switching accounts. Check access before joining an isolated control network. Use **Restore Purchases** with the purchasing Apple Account if needed.
+To show the one-off price before trial activation, the free trial requires both products and a valid paid price. **Purchase App**, **Restore Purchases** and **Retry App Store** stay on screen even if neither product loads. Without a price, tapping **Purchase App** checks again. Once a price appears, tap again to start the purchase. A device restriction can disable purchasing while keeping restoration available. Existing verified access is evaluated independently of the product price request. Apple account access may need internet, particularly on a new installation or after switching accounts. Check access before joining an isolated control network. Use **Restore Purchases** with the purchasing Apple Account if needed.
 
 ### Testing purchases
 
 - Run `bash Tests/check.sh` on macOS for the router and access policy tests, including the exact trial boundary.
-- Run `bash Tests/storekit.sh` with an iPhone simulator installed for the StoreKit purchase, relaunch, upgrade, restore and refund tests. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
+- Run `bash Tests/storekit.sh` with an iPhone simulator installed for the missing-price UI, StoreKit purchase, relaunch, upgrade, restore and refund tests. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
 - In TestFlight, check a fresh account, trial start, relaunch, paid upgrade, purchase cancellation, and restoration with the same Apple Account. Verify access on the control LAN. Test the destination locks and channel labels off air before operational use. Avoid letting a trial end during a live show.
 
 ## Channel settings and locks

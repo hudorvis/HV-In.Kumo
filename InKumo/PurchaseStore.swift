@@ -12,6 +12,7 @@ final class PurchaseStore: ObservableObject {
     private let ids: StoreIDs?
     private var refreshID = 0
     private var priceID = 0
+    private var restoreID = 0
     #if DEBUG && targetEnvironment(simulator)
     private var emptyStoreTest: AccessStatus? {
         switch ProcessInfo.processInfo.environment["INKUMO_EMPTY_STORE"] {
@@ -85,10 +86,7 @@ final class PurchaseStore: ObservableObject {
     func loadProducts() async {
         guard let ids else { return }
         #if DEBUG && targetEnvironment(simulator)
-        if emptyStoreTest != nil {
-            message = "The App Store is unavailable."
-            return
-        }
+        if emptyStoreTest != nil { return }
         #endif
         priceID += 1
         let request = priceID
@@ -132,7 +130,15 @@ final class PurchaseStore: ObservableObject {
     }
 
     func start() async {
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            if status == .checking {
+                status = .unverified
+                message = "Apple hasn’t confirmed your access yet. Retry or restore your purchase."
+            }
+        }
         await refresh()
+        timeout.cancel()
         for await result in StoreKit.Transaction.unfinished {
             guard !Task.isCancelled else { return }
             await process(result)
@@ -188,10 +194,28 @@ final class PurchaseStore: ObservableObject {
         guard !busy else { return }
         busy = true
         message = nil
-        defer { busy = false }
+        restoreID += 1
+        let request = restoreID
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(45)) } catch { return }
+            guard request == restoreID else { return }
+            restoreID += 1
+            busy = false
+            message = "Apple hasn’t confirmed the restore yet. You can retry while we wait."
+        }
+        defer {
+            timeout.cancel()
+            if request == restoreID { busy = false }
+        }
         do {
-            try await AppStore.sync()
+            // Recover a verified local purchase even on an isolated router LAN.
             await refresh()
+            guard request == restoreID else { return }
+            if status != .unlocked {
+                try await AppStore.sync()
+                await refresh()
+            }
+            guard request == restoreID else { return }
             switch status {
             case .unlocked: message = "Full access restored."
             case .trial: message = "Trial restored with its original end date."
@@ -200,6 +224,7 @@ final class PurchaseStore: ObservableObject {
             default: message = "Apple could not verify access. Please retry."
             }
         } catch {
+            guard request == restoreID else { return }
             message = "Restore failed. Check your connection and Apple Account."
         }
     }
@@ -207,7 +232,11 @@ final class PurchaseStore: ObservableObject {
     func retry() async {
         guard !busy else { return }
         message = nil
-        await refresh()
+        async let entitlement: Void = refresh()
         if status != .unlocked { await loadProducts() }
+        await entitlement
+        #if DEBUG && targetEnvironment(simulator)
+        if emptyStoreTest != nil { message = "The App Store is unavailable." }
+        #endif
     }
 }

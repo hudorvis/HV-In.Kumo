@@ -1,4 +1,4 @@
-# In.Kumo v26.12.21.01
+# In.Kumo v26.12.21.02
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
 

@@ -3,9 +3,15 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: bash Tests/check.sh
       - run: xcodebuild -project InKumo.xcodeproj -scheme InKumo -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Check the first-launch and expired screens without App Store prices
+        timeout-minutes: 12
+        run: bash Tests/storekit.sh -only-testing:InKumoUITests
       - name: Test purchases in a local StoreKit session
-        run: bash Tests/storekit.sh
+        if: success() || failure()
+        timeout-minutes: 10
+        run: bash Tests/storekit.sh -only-testing:InKumoStoreTests

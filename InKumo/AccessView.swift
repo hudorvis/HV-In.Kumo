@@ -143,9 +143,9 @@ private struct PurchaseControls: View {
 
     private func purchaseButton(_ title: String, trial: Bool) -> some View {
         let primary = trial || !offersTrial || (!store.options.canStart && store.options.canPurchase)
+        // Capture the offer as displayed, even if the price loads during the tap.
+        let ready = trial ? store.options.canStart : store.options.canPurchase
         return Button {
-            // A tap without a displayed offer can only refresh the catalogue.
-            let ready = trial ? store.options.canStart : store.options.canPurchase
             Task {
                 if ready { await store.purchase(trial: trial) }
                 else { await store.retry() }

@@ -22,6 +22,7 @@ struct AccessView: View {
         .tint(InTheme.green)
         .task { await store.observe() }
         .task { await store.start() }
+        .task(id: store.status == .checking) { await store.monitorLaunch() }
         .task(id: store.status) { await store.monitorExpiry() }
         .task(id: store.status == .unlocked) {
             if store.status != .unlocked { await store.loadProducts() }
@@ -142,12 +143,13 @@ private struct PurchaseControls: View {
     }
 
     private func purchaseButton(_ title: String, trial: Bool) -> some View {
-        let primary = trial || !offersTrial || (!store.options.canStart && store.options.canPurchase)
+        let primary = trial == (offersTrial && (store.options.canStart || !store.options.canPurchase))
+        let price = store.fullProduct?.displayPrice
         // Capture the offer as displayed, even if the price loads during the tap.
         let ready = trial ? store.options.canStart : store.options.canPurchase
         return Button {
             Task {
-                if ready { await store.purchase(trial: trial) }
+                if ready, let price { await store.purchase(trial: trial, displayedPrice: price) }
                 else { await store.retry() }
             }
         } label: {
@@ -161,7 +163,7 @@ private struct PurchaseControls: View {
                 }
                 .contentShape(Rectangle())
         }
-        .disabled(!AppStore.canMakePayments || store.loadingPrices)
+        .disabled(!AppStore.canMakePayments || (!ready && store.loadingPrices))
     }
 }
 

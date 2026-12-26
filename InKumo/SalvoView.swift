@@ -71,6 +71,9 @@ struct SalvoView: View {
         .onChange(of: router.sending) { wasSending, sending in
             if wasSending && !sending { selected = nil }
         }
+        .onChange(of: router.salvoError) { _, error in
+            if error != nil { selected = nil }
+        }
         .onChange(of: router.salvoMessage) { _, message in
             if message != nil { selected = nil }
         }
@@ -162,6 +165,10 @@ private struct SalvoEditor: View {
                 Form {
                     Section {
                         Text(explanation(action))
+                        if stale(action) {
+                            Text("A route or lock changed. Cancel and review the live outputs again.")
+                                .foregroundStyle(.orange)
+                        }
                         if action.needsName {
                             TextField("Salvo name", text: $draft).autocorrectionDisabled()
                         }
@@ -170,7 +177,7 @@ private struct SalvoEditor: View {
                     Section {
                         Button(action.rawValue, role: action == .delete || (action == .save && slot.valid) ? .destructive : nil) {
                             confirm(action)
-                        }
+                        }.disabled(stale(action))
                     }
                 }
                 .compactSalvoList()
@@ -200,6 +207,10 @@ private struct SalvoEditor: View {
         case .rename: return "\(target) • Change the name only. Stored routes will stay the same."
         case .delete: return "\(target) • Clear \(slot.title) from slot \(slot.id). Live outputs will not change. This cannot be undone."
         }
+    }
+
+    private func stale(_ action: SalvoAction) -> Bool {
+        (action == .recall || action == .save) && reviewed != matrix.routes
     }
 
     private func prepare(_ action: SalvoAction) {

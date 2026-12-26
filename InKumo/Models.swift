@@ -96,8 +96,9 @@ struct RouterBook: Codable, Equatable {
         if let index = saved.firstIndex(where: { $0.id == item.id }) { saved[index] = item }
     }
 
-    mutating func save(_ item: RouterProfile) {
-        saved.removeAll { $0.id == item.id }
+    mutating func save(_ item: RouterProfile, replacing oldAddress: String? = nil) {
+        // Moving a favourite must not rewrite the history of real connections.
+        saved.removeAll { $0.id == item.id || $0.id == oldAddress }
         saved.append(item)
         saved.sort { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         if let index = recent.firstIndex(where: { $0.id == item.id }) { recent[index] = item }

@@ -249,7 +249,10 @@ extension KumoClient {
         }
         let result = try await channelSettings(channel)
         guard result.label == text else { throw LabelError.unconfirmed }
-        if changeLock && result.output?.locked != locked { throw LabelError.lockUnconfirmed }
+        if changeLock {
+            guard result.output?.locked == locked else { throw LabelError.lockUnconfirmed }
+            guard result.output?.source == original.output?.source else { throw LabelError.feedChanged }
+        }
         return result
     }
 }

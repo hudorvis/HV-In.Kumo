@@ -11,8 +11,14 @@ struct ChannelEditor: View {
     @State private var attempt = 0
     @State private var confirmUnlock = false
 
+    private var changedOnRouter: Bool {
+        guard let state = original?.output else { return false }
+        let i = channel.number - 1
+        return !router.matrix.routes.indices.contains(i) || router.matrix.routes[i] != state
+    }
+
     private var canSave: Bool {
-        guard let original, draft.valid, router.channelProblem == nil, router.enabled else { return false }
+        guard !changedOnRouter, let original, draft.valid, router.channelProblem == nil, router.enabled else { return false }
         return draft != original.label || locked != (original.output?.locked ?? false)
     }
 
@@ -36,8 +42,14 @@ struct ChannelEditor: View {
                     }
                     if let state = original.output {
                         Section {
-                            Toggle("Lock", isOn: $locked)
-                            LabeledContent("Source", value: router.matrix.input(state.source))
+                            if changedOnRouter {
+                                Text("The source or lock changed on another panel. Reload before saving.")
+                                    .foregroundStyle(.orange)
+                                Button("Reload from router") { attempt += 1 }
+                            }
+                            Toggle("Lock", isOn: $locked).disabled(changedOnRouter)
+                            LabeledContent(changedOnRouter ? "Previous source" : "Source",
+                                           value: router.matrix.input(state.source))
                         } footer: {
                             Text("Lock prevents routing changes to this destination from all panels.")
                                 .font(.caption2)

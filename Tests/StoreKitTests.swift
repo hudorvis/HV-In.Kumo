@@ -17,9 +17,29 @@ final class StoreKitTests: XCTestCase {
         guard store.fullProduct?.price == Decimal(string: "9.99"), store.trialProduct?.price == 0 else {
             return XCTFail("The simulator did not load the local test prices. Check the StoreKit test runtime.")
         }
-        print("Starting full purchase without trial")
-        await store.purchase(trial: false)
-        XCTAssertEqual(store.status, .unlocked, store.message ?? "")
+        let paid = try XCTUnwrap(store.fullProduct)
+        let delayed = PurchaseStore { id in
+            if id == "In.Kumo.Full" { return [paid] }
+            try await Task.sleep(for: .seconds(30))
+            return []
+        }
+        await delayed.refresh()
+        let loading = Task { await delayed.loadProducts() }
+        defer { loading.cancel() }
+        for _ in 0..<100 {
+            if delayed.fullProduct != nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(delayed.loadingPrices)
+        XCTAssertTrue(delayed.options.canPurchase)
+        XCTAssertFalse(delayed.options.canStart)
+        await delayed.purchase(trial: false, displayedPrice: "old price")
+        XCTAssertTrue(session.allTransactions().isEmpty)
+        print("Starting full purchase during a delayed trial lookup")
+        await delayed.purchase(trial: false, displayedPrice: paid.displayPrice)
+        loading.cancel()
+        await loading.value
+        XCTAssertEqual(delayed.status, .unlocked, delayed.message ?? "")
         let reopened = PurchaseStore()
         await reopened.refresh()
         XCTAssertEqual(reopened.status, .unlocked)
@@ -52,19 +72,23 @@ final class StoreKitTests: XCTestCase {
         XCTAssertEqual(store.fullProduct?.id, "In.Kumo.Full")
         guard store.options.canStart else { return XCTFail("Expected a free trial and a paid unlock in the local catalogue") }
         print("Starting 14-day trial")
-        await store.purchase(trial: true)
+        await store.purchase(trial: true, displayedPrice: try XCTUnwrap(store.fullProduct?.displayPrice))
         let originalEnd = try XCTUnwrap(store.status.trialEnd, store.message ?? "Trial did not start")
         XCTAssertEqual(originalEnd.timeIntervalSinceNow, 1_209_600, accuracy: 90)
         XCTAssertFalse(store.options.canStart)
         XCTAssertTrue(store.options.canPurchase)
 
-        let reopen = PurchaseStore()
+        // The app's preferences are empty, as on an install on a new device.
+        let suite = "InKumoFreshPreferences-" + UUID().uuidString
+        let clean = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { clean.removePersistentDomain(forName: suite) }
+        let reopen = PurchaseStore(defaults: clean)
         await reopen.refresh()
         XCTAssertEqual(reopen.status.trialEnd, originalEnd)
         XCTAssertNil(reopen.fullProduct)
         await reopen.loadProducts()
         print("Purchasing full access during trial")
-        await reopen.purchase(trial: false)
+        await reopen.purchase(trial: false, displayedPrice: try XCTUnwrap(reopen.fullProduct?.displayPrice))
         XCTAssertEqual(reopen.status, .unlocked, reopen.message ?? "")
         let restored = PurchaseStore()
         await restored.restore()

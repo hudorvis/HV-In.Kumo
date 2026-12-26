@@ -1,6 +1,13 @@
-# In.Kumo v26.12.21.03
+# In.Kumo v26.12.27.01
 
 Native SwiftUI control panel for iPhone and iPad running iOS 17 or later. The bundle identifier is `au.h-v.in.kumo`. The marketing version is 1.0.
+
+## Changes in this revision
+
+- **Purchase App** becomes available as soon as the paid product loads, even if the separate trial lookup is still pending. A change in the displayed price requires another tap. The launch timeout continues across overlapping access checks.
+- Editing a saved address replaces its bookmark and leaves the previous connection in Recent. Clear the name to use the model or address again.
+- When a feed or lock changes during a channel edit, reload the destination before saving. Lock readback now verifies the source as well as the lock. A conflicting write prompts a review without issuing an automatic correction.
+- Save and Recall require a fresh review if a route or lock changes while the confirmation sheet is open.
 
 ## Trial and purchase
 
@@ -19,7 +26,7 @@ To show the one-off price before trial activation, the free trial requires both 
 
 - Run `bash Tests/check.sh` on macOS for the router and access policy tests, including the exact trial boundary.
 - Run `bash Tests/storekit.sh` with an iPhone simulator installed for the missing-price UI, StoreKit purchase, relaunch, upgrade, restore and refund tests. Use an iOS 26.1 or 18.5 simulator for transaction tests. A [StoreKit test issue](https://developer.apple.com/forums/thread/826971) can prevent the iOS 26.5 simulator from loading the local catalogue. The UI tests run independently. The local test prices are illustrative. The catalogue is included only in the test bundle. The normal app scheme and signed builds use the App Store.
-- In TestFlight, check a fresh account, trial start, relaunch, paid upgrade, purchase cancellation, and restoration with the same Apple Account. Verify access on the control LAN. Test the destination locks and channel labels off air before operational use. Avoid letting a trial end during a live show.
+- In TestFlight, check a fresh account, trial start, relaunch, paid upgrade, purchase cancellation, and restoration with the same Apple Account. With the same Apple Account, delete and reinstall the test build, then check that the original trial deadline or full purchase returns. Verify access on the control LAN. Test the destination locks and channel labels off air before operational use. Avoid letting a trial end during a live show.
 
 ## Channel settings and locks
 

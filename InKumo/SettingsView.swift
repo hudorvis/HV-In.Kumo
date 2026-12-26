@@ -53,7 +53,7 @@ struct SettingsView: View {
                     }
                 }.disabled(router.sending)
                 AccessSection()
-                Section { LabeledContent("In.Kumo", value: "v26.12.21.03").font(.caption) }
+                Section { LabeledContent("In.Kumo", value: "v26.12.27.01").font(.caption) }
             }
             .font(.footnote)
             .listSectionSpacing(.compact)
@@ -152,6 +152,10 @@ struct SettingsView: View {
         return false
     }
 
+    private var duplicateAddress: Bool {
+        saved(draft) && draft.id != entry.id && saved(entry)
+    }
+
     private var manualForm: some View {
         Form {
             Section {
@@ -164,9 +168,12 @@ struct SettingsView: View {
             Section {
                 Button("Connect") { connect(entry) }
                 Button("Save") {
-                    router.save(entry)
+                    router.save(entry, replacing: saved(draft) ? draft.id : nil)
                     password = ""
                     editing = false
+                }.disabled(duplicateAddress)
+                if duplicateAddress {
+                    Text("This address is already saved. Edit that router instead.").foregroundStyle(.orange)
                 }
             } footer: {
                 Text("Save keeps the name and address on this device. Connect opens the router and adds it to Recent after it responds. Passwords are never saved. Use a trusted local network and single-link mode. The router uses plain HTTP.")
@@ -190,7 +197,8 @@ struct SettingsView: View {
     private var entry: RouterProfile {
         let new = RouterProfile(draftAddress, name: draft.name)
         let existing = (router.book.saved + router.book.recent + discovery.nearby).first { $0.id == new.id }
-        return RouterProfile(new.address, name: new.name.isEmpty ? existing?.name ?? "" : new.name,
+        let preserveName = draft.address.isEmpty && new.name.isEmpty
+        return RouterProfile(new.address, name: preserveName ? (existing?.name ?? "") : new.name,
                              model: existing?.model ?? "")
     }
 }

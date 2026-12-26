@@ -2,6 +2,19 @@ import XCTest
 
 final class PurchaseUITests: XCTestCase {
     @MainActor
+    func testLaunchRecoversFromStalledEntitlementLookup() {
+        let app = XCUIApplication()
+        app.launchEnvironment["INKUMO_EMPTY_STORE"] = "checking"
+        app.launch()
+        XCTAssertTrue(app.buttons["Purchase App"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons["Restore Purchases"].isHittable)
+        XCTAssertTrue(app.buttons["Retry App Store"].isHittable)
+        XCTAssertFalse(app.buttons["Start Free Trial"].exists)
+        XCTAssertFalse(app.buttons["Connect to Kumo"].exists)
+        app.terminate()
+    }
+
+    @MainActor
     func testMissingCatalogueOnFirstLaunchAndAfterExpiry() {
         for state in ["fresh", "expired"] {
             let app = XCUIApplication()

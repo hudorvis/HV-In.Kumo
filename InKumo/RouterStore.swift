@@ -83,8 +83,8 @@ final class RouterStore: ObservableObject {
         mode = .offline
     }
 
-    func save(_ profile: RouterProfile) {
-        book.save(profile)
+    func save(_ profile: RouterProfile, replacing oldAddress: String? = nil) {
+        book.save(profile, replacing: oldAddress)
         if current?.id == profile.id { current = profile }
         book.persist()
     }
@@ -245,6 +245,10 @@ extension RouterStore {
     func performSalvo(_ action: SalvoAction, slot: Salvo, name: String, reviewed: [OutputState]) {
         guard enabled, !salvoBusy, salvos.contains(slot) else { return }
         clearSalvoFeedback()
+        if (action == .recall || action == .save) && reviewed != matrix.routes {
+            salvoError = SalvoProblem.stale.localizedDescription
+            return
+        }
         guard let device = client else { return }
         generation += 1
         let id = generation
@@ -308,7 +312,7 @@ extension RouterStore {
         let result = try await client.channelSettings(channel)
         try Task.checkCancellation()
         guard id == generation, editingChannel == channel else { throw CancellationError() }
-        matrix.update(channel, with: result.label)
+        apply(result, to: channel)
         return result
     }
 

@@ -44,12 +44,13 @@ struct Endpoint: Sendable {
 }
 
 enum LabelError: LocalizedError {
-    case invalid, changed, unconfirmed, lockUnconfirmed
+    case invalid, changed, unconfirmed, lockUnconfirmed, feedChanged
     var errorDescription: String? {
         switch self {
         case .invalid: return "Use a single line in each field."
         case .changed: return "Another panel changed this label."
         case .unconfirmed: return "The KUMO returned different label text."
+        case .feedChanged: return "The source changed during the lock update. Check the live feed and lock."
         case .lockUnconfirmed: return "The KUMO did not confirm the destination lock."
         }
     }

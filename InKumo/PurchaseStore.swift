@@ -10,12 +10,15 @@ final class PurchaseStore: ObservableObject {
     @Published private(set) var loadingPrices = false
     @Published private(set) var message: String?
     private let ids: StoreIDs?
+    typealias ProductLookup = @Sendable (String) async throws -> [Product]
+    private let lookup: ProductLookup
     private var refreshID = 0
     private var priceID = 0
     private var restoreID = 0
     #if DEBUG && targetEnvironment(simulator)
     private var emptyStoreTest: AccessStatus? {
         switch ProcessInfo.processInfo.environment["INKUMO_EMPTY_STORE"] {
+        case "checking": return .checking
         case "fresh": return .ready
         case "expired": return .expired
         default: return nil
@@ -25,7 +28,9 @@ final class PurchaseStore: ObservableObject {
     private var clock: TrialClock
     private var evidence = AccessEvidence()
 
-    init(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
+    init(bundle: Bundle = .main, defaults: UserDefaults = .standard,
+         lookup: @escaping ProductLookup = { try await Product.products(for: [$0]) }) {
+        self.lookup = lookup
         ids = StoreIDs(info: bundle.infoDictionary ?? [:])
         clock = TrialClock(defaults: defaults)
     }
@@ -48,6 +53,16 @@ final class PurchaseStore: ObservableObject {
 
     func checkDeadline() {
         if status.trialEnd != nil { evaluate() }
+    }
+
+    // This deadline belongs to the launch screen. An overlapping foreground
+    // refresh can supersede start() before the entitlement check completes.
+    func monitorLaunch() async {
+        guard status == .checking else { return }
+        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+        guard status == .checking else { return }
+        status = .unverified
+        message = "Apple hasn’t confirmed your access yet. Retry or restore your purchase."
     }
 
     func monitorExpiry() async {
@@ -91,34 +106,47 @@ final class PurchaseStore: ObservableObject {
         priceID += 1
         let request = priceID
         loadingPrices = true
+        trialProduct = nil
+        fullProduct = nil
         let timeout = Task {
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
             guard request == priceID else { return }
             priceID += 1
             loadingPrices = false
-            message = "The App Store is taking too long. Please retry."
+            if fullProduct == nil { message = "The App Store is taking too long. Please retry." }
         }
         defer {
             timeout.cancel()
             if priceID == request { loadingPrices = false }
         }
-        do {
-            var products = try await Product.products(for: [ids.trial, ids.full])
-            let missing = [ids.trial, ids.full].filter { id in !products.contains { $0.id == id } }
-            if !missing.isEmpty, request == priceID {
-                try await Task.sleep(for: .milliseconds(450))
-                if request == priceID, let more = try? await Product.products(for: missing) {
-                    products.append(contentsOf: more)
-                }
-            }
+        // Publish each validated product as soon as it arrives. A missing or
+        // slow free product must never prevent buying the paid one.
+        async let full: Void = fetchProduct(ids.full, trial: false, request: request)
+        if status != .expired && status.trialEnd == nil {
+            await fetchProduct(ids.trial, trial: true, request: request)
+        }
+        await full
+    }
+
+    private func fetchProduct(_ id: String, trial: Bool, request: Int) async {
+        for attempt in 0...1 {
             guard request == priceID, !Task.isCancelled else { return }
-            trialProduct = products.first { $0.id == ids.trial && $0.type == .nonConsumable && $0.price == 0 }
-            fullProduct = products.first { $0.id == ids.full && $0.type == .nonConsumable && $0.price > 0 }
-        } catch {
-            guard request == priceID else { return }
-            trialProduct = nil
-            fullProduct = nil
-            if !Task.isCancelled { message = "Unable to load prices. Connect to the App Store and retry." }
+            do {
+                if attempt > 0 { try await Task.sleep(for: .milliseconds(450)) }
+                guard request == priceID else { return }
+                let products = try await lookup(id)
+                guard request == priceID, !Task.isCancelled else { return }
+                guard let product = products.first(where: { $0.id == id }) else { continue }
+                guard product.type == .nonConsumable else { return }
+                if trial {
+                    if product.price == 0 { trialProduct = product }
+                } else if product.price > 0 {
+                    fullProduct = product
+                }
+                return
+            } catch {
+                if Task.isCancelled { return }
+            }
         }
     }
 
@@ -130,15 +158,7 @@ final class PurchaseStore: ObservableObject {
     }
 
     func start() async {
-        let timeout = Task {
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-            if status == .checking {
-                status = .unverified
-                message = "Apple hasn’t confirmed your access yet. Retry or restore your purchase."
-            }
-        }
         await refresh()
-        timeout.cancel()
         for await result in StoreKit.Transaction.unfinished {
             guard !Task.isCancelled else { return }
             await process(result)
@@ -166,8 +186,12 @@ final class PurchaseStore: ObservableObject {
         await tx.finish()
     }
 
-    func purchase(trial: Bool) async {
-        guard !busy, !loadingPrices, let ids else { return }
+    func purchase(trial: Bool, displayedPrice: String) async {
+        guard !busy, let ids else { return }
+        guard fullProduct?.displayPrice == displayedPrice else {
+            message = "The price changed. Review the current offer and tap again."
+            return
+        }
         checkDeadline()
         guard trial ? options.canStart : options.canPurchase,
               let product = trial ? trialProduct : fullProduct,

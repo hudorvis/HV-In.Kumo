@@ -4,6 +4,7 @@ import Foundation
 final class FakeKumo: URLProtocol {
     private static let mutex = NSLock()
     static var second = 1
+    static var sourceDuringLock: Int?
     static var labels = ["eParamID_XPT_Source4_Line_1":"Fly", "eParamID_XPT_Source4_Line_2":"Cam"]
     static var locked = Set([1])
     static var edits = [String]()
@@ -60,6 +61,7 @@ final class FakeKumo: URLProtocol {
             if item("action") == "set" {
                 Self.edits.append(param)
                 if !Self.ignoreWrite {
+                    if let changed = Self.sourceDuringLock, n == 2 { Self.second = changed }
                     if item("value") == "1" { Self.locked.insert(n) }
                     else { precondition(item("value") == "0"); Self.locked.remove(n) }
                 }
@@ -151,6 +153,12 @@ struct Checks {
         precondition(book.saved.count == 1 && book.saved.first?.name == "Renamed")
         book.persist(defaults)
         precondition(RouterBook.restore(defaults) == book)
+        let history = book.recent
+        book.save(RouterProfile("192.168.0.6", name: "Studio B"))
+        book.save(RouterProfile("192.168.0.9"), replacing: "192.168.0.6")
+        precondition(book.saved.count == 2 && !book.saved.contains { $0.address == "192.168.0.6" })
+        precondition(book.saved.contains { $0.address == "192.168.0.9" && $0.name.isEmpty })
+        precondition(book.recent.map(\.id) == history.map(\.id))
         let initial = Matrix.numbered()
         precondition(initial.inputs == (1...16).map { "Source \($0)" })
         precondition(initial.outputs == (1...16).map { "Destination \($0)" })
@@ -344,5 +352,14 @@ struct Checks {
         precondition(reloaded.tileLabel(for: dst) == label)
         precondition(reloaded.tileLabel(for: src) == name)
         precondition(FakeKumo.edits.count == 9 && FakeKumo.writes == 2 && FakeKumo.recalls == 1)
+        // A panel changes source in the gap between preflight and the lock write.
+        FakeKumo.sourceDuringLock = 3
+        defer { FakeKumo.sourceDuringLock = nil }
+        do {
+            _ = try await router.updateChannel(dst, original: unlocked, text: label, locked: true)
+            fatalError("Confirmed a lock on a different feed")
+        } catch LabelError.feedChanged {}
+        precondition(FakeKumo.locked.contains(2) && FakeKumo.second == 3)
+        precondition(FakeKumo.edits.count == 10 && FakeKumo.writes == 2)
     }
 }
